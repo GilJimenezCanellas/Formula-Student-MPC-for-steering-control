@@ -1,0 +1,489 @@
+#include "../include/mpc.hh"
+
+// Consturctor
+MPC::MPC(ros::NodeHandle* nh, Params* params) : 
+            nh_(nh), params_(params), rviz_(params) {
+
+    // Save recurrent parameters
+    n_states_   = params->mpc.n_states;
+    n_controls_ = params->mpc.n_controls;
+    n_horizon_  = params->mpc.n_horizon;
+    n_planning_ = params->mpc.n_planning;
+    Ts_         = params->mpc.Ts;
+    disc_       = params->mpc.disc;
+    verbose_    = params->mpc.verbose;
+
+    // Car parameters
+    m_  = params->car.m;
+    Iz_ = params->car.I;
+    lf_ = params->car.Lf;
+    lr_ = params->car.Lr;
+    Cf_ = params->car.Cf;
+    Cr_ = params->car.Cr;
+
+    // Initialize mpc matrices
+    x0.resize(n_states_, 1);
+    x_ref.resize(n_states_*n_horizon_, 1);
+    A.resize(n_states_, n_states_);
+    B.resize(n_states_, n_controls_);
+    C.resize(n_states_, n_states_);
+    D.resize(n_states_, n_controls_);
+    Q.resize(n_states_, n_states_);
+    P.resize(n_states_, n_states_);
+    R.resize(n_controls_, n_controls_);
+    Q_.resize(n_horizon_*n_states_, n_horizon_*n_states_);
+    R_.resize(n_horizon_*n_controls_, n_horizon_*n_controls_);
+    S.resize(n_horizon_*n_states_, n_horizon_);
+    T.resize(n_horizon_*n_states_, n_states_);
+    H.resize(n_horizon_, n_horizon_);
+    g.resize(n_horizon_, 1);
+    delta_u_opt.resize(n_horizon_*n_controls_, 1);
+    pred_states.resize(n_horizon_*n_states_, 1);
+    planner_traj_frame.resize(n_horizon_+1);
+
+    // Planner and State matrices
+    planner.resize(n_planning_, 9);
+    car_state.resize(7);
+
+    // Initialize weights
+    q_lat_   = params->mpc.q_lat;
+    q_vy_    = params->mpc.q_vy;
+    q_phi_   = params->mpc.q_phi;
+    q_r_     = params->mpc.q_r;
+    q_delta_ = params->mpc.q_delta;
+    r_delta_ = params->mpc.r_delta;
+    p_lat_   = params->mpc.p_lat;
+    p_vy_    = params->mpc.p_vy;
+    p_phi_   = params->mpc.p_phi;
+    p_r_     = params->mpc.p_r;
+    p_delta_ = params->mpc.p_delta;
+
+    auto tac = chrono::system_clock::now();
+    createWeights();
+    auto tic = chrono::system_clock::now();
+    chrono::duration<double> comput_time = tic - tac;
+    if (verbose_) ROS_WARN("Elapsed time to create weights: %f ms", comput_time.count()*1000.0);
+
+    // Publishers
+    pubSteering = nh_->advertise<as_msgs::CarCommands>(params->topics.out_steering, 1);
+    pubComputTime = nh_->advertise<std_msgs::Float64>(params->topics.out_duration, 1);
+}
+
+// Destructor
+MPC::~MPC() {}
+
+//////////////////////////////////////////////////////////////////////
+//-------------------------- Callbacks  ----------------------------//
+
+// Dynamic recongifure
+void MPC::reconfigure(ltv_mpc::dynamicConfig& config) {
+
+    try {
+        if(verbose_) ROS_WARN("LTV MPC::RECONFIGURE");
+
+        latency_ = config.latency;
+        q_lat_   = config.q_lat;
+        q_vy_    = config.q_vy;
+        q_phi_   = config.q_phi;
+        q_r_     = config.q_r;
+        q_delta_ = config.q_delta;
+        r_delta_ = config.r_delta;
+
+        // For the final weight of the last prediction horizon point
+        p_lat_   = config.p_lat;
+        p_vy_    = config.p_vy;
+        p_phi_   = config.p_phi;
+        p_r_     = config.p_r;
+        p_delta_ = config.p_delta;
+
+        dynamic_recieved_ = true;
+
+        if (verbose_) ROS_WARN_STREAM("Dynamic recieved: latency, q_lat, q_vy, q_phi, q_r, q_delta: " << latency_ << ", " << q_lat_ << ", " << q_vy_ << ", " << q_phi_ << ", " << q_r_ << ", " << q_delta_);
+
+    } catch (exception& e) {
+        ROS_ERROR_STREAM("MPC::RECONFIGURE DIED" << e.what());
+    }
+}
+
+// Callback palanner
+void MPC::plannerCallback(const as_msgs::ObjectiveArrayCurv::ConstPtr& msg) {
+
+    if (msg->objectives.size() < n_planning_) {
+        if(verbose_) ROS_WARN("LTV MPC: Too short, Planner");
+        return;
+    }
+    
+    for (size_t i = 0; i < n_planning_; ++i) {
+        planner(i, 0) = msg->objectives[i].x;
+        planner(i, 1) = msg->objectives[i].y;
+        planner(i, 2) = msg->objectives[i].s;
+        planner(i, 3) = (fabs(msg->objectives[i].k) < 1e-7) ? 1e-7 : msg->objectives[i].k; // avoid absolut zeros
+        planner(i, 4) = msg->objectives[i].vx;
+        planner(i, 5) = 1.5; //msg->objectives[i].L;
+        planner(i, 6) = 1.5; //msg->objectives[i].R;
+        planner(i, 7) = msg->objectives[i].ax;
+        planner(i, 8) = msg->objectives[i].w;
+    }
+    
+    createKDTree();
+    planner_recieved_ = true;
+}
+
+// Callback state
+void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg) {
+
+    // state = [ x, y, theta, vx, vy, w, delta ]
+    car_state << msg->odom.position.x, msg->odom.position.y, msg->odom.heading, 
+                 msg->odom.velocity.x, msg->odom.velocity.y, msg->odom.velocity.w, 
+                 msg->steering;
+
+    if (planner_recieved_ && dynamic_recieved_) { 
+        
+        auto total_tac = chrono::system_clock::now();
+        auto tac = chrono::system_clock::now();
+
+        findReferences();
+
+        auto tic = chrono::system_clock::now();
+        chrono::duration<double> comput_time = tic - tac;
+        if (verbose_) ROS_WARN("Elapsed time to create references: %f ms", comput_time.count()*1000.0);
+        tac = chrono::system_clock::now();
+
+        createModelMatrices();
+
+        tic = chrono::system_clock::now();
+        comput_time = tic - tac;
+        if (verbose_) ROS_WARN("Elapsed time to create model matrices: %f ms", comput_time.count()*1000.0);
+        tac = chrono::system_clock::now();
+
+        solve();
+
+        tic = chrono::system_clock::now();
+        comput_time = tic - tac;
+        if (verbose_) ROS_WARN("Elapsed time to solve: %f ms", comput_time.count()*1000.0);
+        auto total_tic = chrono::system_clock::now();
+        comput_time_ = total_tic - total_tac;
+
+        if (verbose_) ROS_WARN("Elapsed time: %f ms", comput_time_.count()*1000.0);
+
+        tac = chrono::system_clock::now();
+
+        publish();
+        visualize();
+
+        tic = chrono::system_clock::now();
+        comput_time = tic - tac;
+        if (verbose_) ROS_WARN("Elapsed time to publish and visualize: %f ms", comput_time.count()*1000.0);
+
+    } else {
+        if (verbose_) ROS_ERROR_STREAM("MPC: Still not able to compute steering");
+    }
+}
+
+/////////////////////////////////////////////////////////////////////////
+//-------------------------- MPC functions  ---------------------------//
+
+// Select the references and convert it into the car's frame
+void MPC::findReferences() {
+
+    vector<double> selected_index(n_horizon_+1);
+    vector<double> heading_track(n_horizon_+1);
+
+    Point p;
+    p[0] = car_state(0);
+    p[1] = car_state(1);
+
+    // Planner point closest to the car
+    int next_state = planner_tree_.nnSearch(p);
+    selected_index[0] = next_state;
+
+    // Initialize vectors to store the planner frame points
+    vector<double> heading_traj_frame(n_horizon_+1);
+
+    // Precompute cos and sin of reference heading
+    reference_x = planner(selected_index[0], 0);
+    reference_y = planner(selected_index[0], 1);
+    reference_heading = planner(selected_index[0], 2);
+    cos_ref = cos(reference_heading);
+    sin_ref = sin(reference_heading);
+
+    // Auxiliar x_ref matrix
+    MatrixXd x_ref_aux = MatrixXd::Zero(n_states_*(n_horizon_+1), 1);
+
+    for (size_t i = 0; i <= n_horizon_; ++i) {
+        double x = planner(selected_index[i], 0);
+        double y = planner(selected_index[i], 1);
+        double vx = planner(selected_index[i], 4);
+
+        // Calculate the heading based on predicted position
+        int go2idx = static_cast<int>(vx * Ts_ / disc_);
+        double x_ = planner(selected_index[i] + go2idx, 0);
+        double y_ = planner(selected_index[i] + go2idx, 1);
+
+        // Calculate the heading of the trajectory
+        double diff_x = x_ - x;
+        double diff_y = y_ - y;
+        double mu_ = calcHeading(diff_x, diff_y);
+
+        mu_ = (i == 0) ? continuous(mu_, car_state(2)) : continuous(mu_, heading_track[i - 1]);
+
+        heading_track[i] = mu_;
+
+        // Predicted next position
+        p[0] = x + vx * cos(mu_) * Ts_;
+        p[1] = y + vx * sin(mu_) * Ts_;
+
+        // Find the closest trajectory point to the predicted position
+        next_state = planner_tree_.nnSearch(p);
+        next_state = (next_state <= selected_index[i]) ? selected_index[i] + 1 : next_state;
+
+        if (i != n_horizon_) selected_index[i + 1] = next_state;
+
+        // Convert planner point to car frame
+        double translated_x = x - reference_x;
+        double translated_y = y - reference_y;
+        double rotated_x = translated_x * cos_ref + translated_y * sin_ref;
+        double rotated_y = -translated_x * sin_ref + translated_y * cos_ref;
+
+        planner_traj_frame[i] = Vector2d(rotated_x, rotated_y);
+
+        // Update heading to trajectory frame
+        heading_traj_frame[i] = heading_track[i] - reference_heading;
+        heading_traj_frame[i] = (i == 0) ? continuous(heading_traj_frame[i], 0.0) : 
+                        continuous(heading_traj_frame[i], heading_traj_frame[i-1]);
+
+        // Fill the x_ref matrix
+        MatrixXd ref_matrix(n_states_, 1);
+        ref_matrix << planner_traj_frame[i](1),
+                      0,
+                      heading_track[i],
+                      planner(selected_index[i], 8),
+                      0;
+        
+        x_ref_aux.block(i * n_states_, 0, n_states_, 1) = ref_matrix;
+    }
+    // Fill x_ref vector [x_ref1 x_ref2 ... x_refN]^T, without x_ref0 which is irrelevant
+    x_ref = x_ref_aux.block(n_states_, 0, n_states_*n_horizon_, 1);
+}
+
+// This function has four main things to do
+// 1 - Fill x0 vector (y, vy, phi, r, delta)
+// 2 - Creates A and B based on car parameters (x_dot = Ax + Bu)
+// 3 - Discretize the system to create C and D using ...
+// 4 - Build S and T matrices to get rid of state variables
+// 5 - Finally build H and g matrices to solve the optimization problem
+void MPC::createModelMatrices() {
+
+    auto tac = chrono::system_clock::now();
+
+    // Convert car state to reference frame
+    double translated_x = car_state(0) - reference_x;
+    double translated_y = car_state(1) - reference_y;
+    double rotated_y = -translated_x * sin_ref + translated_y * cos_ref; 
+    double heading_rotated = car_state(2) - reference_heading;
+
+    // Fill initial/measured state
+    x0(0, 0) = rotated_y; // y
+    x0(1, 0) = car_state(4); // vy
+    x0(2, 0) = heading_rotated; // heading respect the reference frame
+    x0(3, 0) = car_state(5); // yaw rate
+    x0(4, 0) = car_state(6); // Steering
+
+    // Fill A matrix (x_dot = Ax + Bu)
+    double vx = car_state(3);
+    A = MatrixXd::Zero(n_states_, n_states_);
+    A(0, 1) = 1;
+    A(0, 2) = vx;
+    A(1, 1) = (Cf_+Cr_) / (m_*vx);
+    A(1, 3) = (lf_*Cf_ - lr_*Cr_) / (m_*vx);
+    A(1, 4) = - Cf_ / m_;
+    A(2, 3) = 1;
+    A(3, 1) = (lf_*Cf_ - lr_*Cr_) / (Iz_*vx);
+    A(3, 3) = -(lf_*lf_*Cf_ + lr_*lr_*Cr_) / (Iz_*vx);
+    A(3, 4) = -(lf_*Cf_) / Iz_;
+    A(4, 4) = 1;
+
+    // Fill B matrix
+    B = MatrixXd::Zero(n_states_, n_controls_);
+    B(1, 0) = - Cf_ / m_;
+    B(3, 0) = -(lf_*Cf_) / Iz_;
+    B(4, 0) = 1;
+
+    // Discretize the system (for now using Euler method)
+    // Fill C and D matrices (x(k+1) = Cx(k) + Du(k))
+    C = MatrixXd::Identity(n_states_, n_states_) + A * Ts_;
+    D = B * Ts_;
+
+    auto tic = chrono::system_clock::now();
+    chrono::duration<double> comput_time = tic - tac;
+    if (verbose_) ROS_WARN("Elapsed time to build A, B, C, D: %f ms", comput_time.count()*1000.0);
+    tac = chrono::system_clock::now();
+
+    // Build S and T matrices
+    S = MatrixXd::Zero(n_horizon_*n_states_, n_horizon_);
+    for (size_t i = 0; i < n_horizon_; ++i) { // rows
+        for (size_t j = 0; j < n_horizon_; ++j) { // cols
+            if (i >= j) {
+                int k = i - j;
+                S.block(i*n_states_, j, n_states_, 1) = C.pow(k) * D;
+                if (j == 0) {
+                    k = i+1;
+                    T.block(i*n_states_, 0, n_states_, 1) = C.pow(k);
+                }
+            }
+        }
+    }
+
+    tic = chrono::system_clock::now();
+    comput_time = tic - tac;
+    if (verbose_) ROS_WARN("Elapsed time to build S and T: %f ms", comput_time.count()*1000.0);
+    tac = chrono::system_clock::now();
+
+    // Build H and g matrices
+    H = 2 * (S.transpose() * Q_ * S + R_);
+    g = (2 * (x0.transpose() * T.transpose() - x_ref.transpose()) * Q_ * S).transpose();
+
+    tic = chrono::system_clock::now();
+    comput_time = tic - tac;
+    if (verbose_) ROS_WARN("Elapsed time to build H and g: %f ms", comput_time.count()*1000.0);
+}
+
+// This function solves the optimization problem using Cholesky decomposition
+// and chooses the optimal solution
+void MPC::solve() {
+
+    // Calculate optimum inputs
+    delta_u_opt = H.ldlt().solve(-g); // Cholesk variant (for positive and negative defined matrices)
+    // delta_u_opt = H.llt().solve(-g); // Cholesky decomposition (need to find if H is positive define)
+
+    // Calculate predicted states
+    pred_states = S * delta_u_opt + T * x0;
+}
+
+// Publish the messages
+void MPC::publish() {
+
+    as_msgs::CarCommands msg;
+    prepareMsg(&msg);
+    pubSteering.publish(msg);
+
+    std_msgs::Float64 time_msg;
+    time_msg.data = comput_time_.count() * 1000.0; // Convert to milliseconds
+    pubComputTime.publish(time_msg);
+}
+
+// Create the variables to visualize the solution
+// propagate inputs to get predicted states
+// Fill messages to visualize both inputs and states (need of convertion to reference frame)
+void MPC::visualize() {
+
+    MatrixXd pred_positions_frame = MatrixXd::Zero(n_horizon_, 4);
+
+    for (size_t i = 0; i < n_horizon_; ++i) {
+        double rotated_x = planner_traj_frame[i](0);
+        double rotated_y = pred_states(i*n_states_, 0);
+        double inverse_rotated_x = rotated_x * cos_ref - rotated_y * sin_ref;
+        double inverse_rotated_y = rotated_x * sin_ref + rotated_y * cos_ref;
+        double global_x = inverse_rotated_x + reference_x;
+        double global_y = inverse_rotated_y + reference_y;
+
+        pred_positions_frame(i, 0) = global_x;
+        pred_positions_frame(i, 1) = global_y;
+        pred_positions_frame(i, 2) = continuous(pred_states(i*n_states_ + 2, 0) + reference_heading, 0.0);
+        pred_positions_frame(i, 3) = pred_states(i*n_states_ + 4, 0);
+    }
+
+    rviz_.rviz_predicted(pred_positions_frame);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+//-------------------------- Auxiliar functions  --------------------------//
+
+void MPC::createWeights() {
+
+    // Create matrix Q
+    Q = MatrixXd::Zero(n_states_, n_states_);
+    Q(0, 0) = q_lat_;
+    Q(1, 1) = q_vy_;
+    Q(2, 2) = q_phi_;
+    Q(3, 3) = q_r_;
+    Q(4, 4) = q_delta_;
+
+    // Create matrix P
+    P = MatrixXd::Zero(n_states_, n_states_);
+    P(0, 0) = p_lat_;
+    P(1, 1) = p_vy_;
+    P(2, 2) = p_phi_;
+    P(3, 3) = p_r_;
+    P(4, 4) = p_delta_;
+
+    // Create matrix R
+    R = MatrixXd::Zero(n_controls_, n_controls_);
+    R(0, 0) = r_delta_;
+
+    // Create matrix Q_
+    Q_ = MatrixXd::Zero(n_horizon_*n_states_, n_horizon_*n_states_);
+    for (size_t i = 0; i < n_horizon_-1; ++i) {
+        Q_.block(i*n_states_, i*n_states_, n_states_, n_states_) = Q;
+    }
+    Q_.block((n_horizon_-1)*n_states_, (n_horizon_-1)*n_states_, n_states_, n_states_) = P;
+
+    // Create matrix R_
+    R_ = MatrixXd::Zero(n_horizon_*n_controls_, n_horizon_*n_controls_);
+    for (size_t i = 0; i < n_horizon_; ++i) {
+        R_.block(i*n_controls_, i*n_controls_, n_controls_, n_controls_) = R;
+    }
+}
+
+void MPC::createKDTree() {
+
+    vector<Point> tree;
+    for (size_t i = 0; i < planner.rows(); i++) {
+        Point p;
+        p[0] = planner(i, 0);
+        p[1] = planner(i, 1);
+        tree.push_back(p);
+    }
+    planner_tree_.build(tree);
+}
+
+double MPC::calcHeading(const double &x, const double &y) {
+
+    if (x >= 0) {
+        return atan2(y, x);
+    } else if (y > 0) {
+        return M_PI - atan2(y, fabs(x));
+    } else {
+        return -M_PI + (atan2(fabs(y), fabs(x)));
+    }
+}
+
+double MPC::continuous(const double &psi, const double &psi_last) {
+    
+    double diff = psi - psi_last;
+     
+    int k = 0;
+    while (abs(diff) > (2 * M_PI - 1)) {
+
+        if (k > 12) {k = 0; break;}
+        if (k > 0) k = -k;
+        else if (k <= 0) k = -k + 1;
+        diff = psi - psi_last + 2 * M_PI * k;
+    }
+    return psi + 2 * M_PI * k;
+}
+
+void MPC::prepareMsg(as_msgs::CarCommands *msg) {
+
+    msg->header.stamp = ros::Time::now();
+    msg->motor = 0.0;
+    msg->steering = steeringSafety(pred_states(4+latency_*n_states_, 0));
+}
+
+double MPC::steeringSafety(const double &steering) {
+
+    if (car_state(3) < 0.1) return 0.0;
+    else if (steering > 25.0*M_PI/180.0) return 25.0*M_PI/180.0;
+    else if (steering < -25.0*M_PI/180.0) return -25.0*M_PI/180.0;
+    else return steering;
+}

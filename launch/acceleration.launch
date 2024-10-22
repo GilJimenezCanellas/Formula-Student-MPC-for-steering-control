@@ -1,0 +1,12 @@
+<launch>
+
+    <!-- LTV MPC -->
+    <node pkg="ltv_mpc" type="ltv_mpc_exec" name="ltv_mpc" output="screen">
+        <rosparam file="$(find ltv_mpc)/params/params.yaml" subst_value="True"/>
+    </node>
+    
+<!-- launch-prefix="gdb -ex run -()-args" -->
+    <node name="dyn_recfg_load_ltv_mpc" pkg="dynamic_reconfigure" type="dynparam" 
+          args="load /ltv_mpc $(find ltv_mpc)/params/dyn_accel.yaml"/>
+
+</launch>

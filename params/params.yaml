@@ -1,0 +1,46 @@
+
+Car:
+  m: 205       # Car's mass
+  I: 188   # Inertial moment (180) (128)
+  Lf: 0.708    # Distance from CoG to front axis (0.708) 
+  Lr: 0.822    # Distance from CoG to rear axis (0.822) 
+  # Bf: 10.5507  # 10.8529
+  # Br: 10.5507  # 10.1507
+  # Cf: -1.2705   #-1.1705 
+  # Cr: -1.2705   #-1.1705 
+  # Df: 2208.0635 # 2785.4 
+  # Dr: 2563.599  # 3152.3 
+  Cf: -50000  # Front tire cornering stiffness
+  Cr: -50000  # Rear tire cornering stiffness
+
+MPC:
+  n_horizon: 65
+  n_planning: 2000
+  n_states: 5
+  n_controls: 1
+  Ts: 0.025
+  Disc: 0.025
+  verbose: true
+  q_lat: 1.0
+  q_vy: 0.0
+  q_phi: 0.2
+  q_r: 0.2
+  q_delta: 0.0
+  r_delta: 1.0
+  p_lat: 1.0
+  p_vy: 0.0
+  p_phi: 1.0
+  p_r: 0.2
+  p_delta: 0.0
+
+Topics:
+  InState: /AS/C/state
+  InPlanner: /AS/C/trajectory/partial
+  OutSteering: /AS/C/steering
+  OutDuration: /AS/C/mpc/debug/time
+  Vis:
+    PredictedSteering:  /vis/predictedPath/steering
+    PredictedPath:      /vis/predictedPath/path
+    PredictedHeading:   /vis/predictedPath/heading
+    ActualPath:         /vis/actualPlanner/path
+  
