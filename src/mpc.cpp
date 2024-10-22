@@ -32,6 +32,7 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     P.resize(n_states_, n_states_);
     R.resize(n_controls_, n_controls_);
     Q_.resize(n_horizon_*n_states_, n_horizon_*n_states_);
+    q_diag.resize(n_horizon_*n_states_);
     R_.resize(n_horizon_*n_controls_, n_horizon_*n_controls_);
     S.resize(n_horizon_*n_states_, n_horizon_);
     T.resize(n_horizon_*n_states_, n_states_);
@@ -319,18 +320,21 @@ void MPC::createModelMatrices() {
     if (verbose_) ROS_WARN("Elapsed time to build A, B, C, D: %f ms", comput_time.count()*1000.0);
     tac = chrono::system_clock::now();
 
+
     // Build S and T matrices
-    S = MatrixXd::Zero(n_horizon_*n_states_, n_horizon_);
-    for (size_t i = 0; i < n_horizon_; ++i) { // rows
-        for (size_t j = 0; j < n_horizon_; ++j) { // cols
-            if (i >= j) {
-                int k = i - j;
-                S.block(i*n_states_, j, n_states_, 1) = C.pow(k) * D;
-                if (j == 0) {
-                    k = i+1;
-                    T.block(i*n_states_, 0, n_states_, 1) = C.pow(k);
-                }
-            }
+    vector<MatrixXd> C_powers(n_horizon_ + 1);
+    C_powers[0] = MatrixXd::Identity(n_states_, n_states_);
+    for (size_t i = 1; i <= n_horizon_; ++i) {
+        C_powers[i] = C_powers[i - 1] * C;
+    }
+
+    for (size_t i = 0; i < n_horizon_; ++i) {
+        T.block(n_states_ * i, 0, n_states_, n_states_) = C_powers[i + 1];
+    }
+
+    for (size_t i = 0; i < n_horizon_; ++i) {
+        for (size_t j = 0; j <= i; ++j) {
+            S.block(n_states_ * i, j, n_states_, 1) = C_powers[i - j] * D;
         }
     }
 
@@ -339,13 +343,27 @@ void MPC::createModelMatrices() {
     if (verbose_) ROS_WARN("Elapsed time to build S and T: %f ms", comput_time.count()*1000.0);
     tac = chrono::system_clock::now();
 
+    // Calculation of Q_ * S
+    MatrixXd QS = S.array().colwise() * q_diag.array();
+    
+    tic = chrono::system_clock::now();
+    comput_time = tic - tac;
+    if (verbose_) ROS_WARN("Elapsed time to compute Q * S: %f ms", comput_time.count()*1000.0);
+    tac = chrono::system_clock::now();
+
     // Build H and g matrices
-    H = 2 * (S.transpose() * Q_ * S + R_);
-    g = (2 * (x0.transpose() * T.transpose() - x_ref.transpose()) * Q_ * S).transpose();
+    H = 2 * (S.transpose() * QS + R_);
 
     tic = chrono::system_clock::now();
     comput_time = tic - tac;
-    if (verbose_) ROS_WARN("Elapsed time to build H and g: %f ms", comput_time.count()*1000.0);
+    if (verbose_) ROS_WARN("Elapsed time to build H: %f ms", comput_time.count()*1000.0);
+    tac = chrono::system_clock::now();
+
+    g = (2 * (x0.transpose() * T.transpose() - x_ref.transpose()) * QS).transpose();
+
+    tic = chrono::system_clock::now();
+    comput_time = tic - tac;
+    if (verbose_) ROS_WARN("Elapsed time to build g: %f ms", comput_time.count()*1000.0);
 }
 
 // This function solves the optimization problem using Cholesky decomposition
@@ -427,6 +445,8 @@ void MPC::createWeights() {
         Q_.block(i*n_states_, i*n_states_, n_states_, n_states_) = Q;
     }
     Q_.block((n_horizon_-1)*n_states_, (n_horizon_-1)*n_states_, n_states_, n_states_) = P;
+
+    q_diag = Q.diagonal();
 
     // Create matrix R_
     R_ = MatrixXd::Zero(n_horizon_*n_controls_, n_horizon_*n_controls_);
