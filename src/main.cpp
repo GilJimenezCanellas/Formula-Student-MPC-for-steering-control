@@ -7,7 +7,6 @@
 #include "as_msgs/Float32Stamped.h"
 #include "as_msgs/Int16Stamped.h"
 
-Publisher pubSteering, pubCommands, pubYawRate, pubVx, pubPredictions;
 
 void dynamicCallback(ltv_mpc::dynamicConfig &config, uint32_t level, MPC* mpc) {
 

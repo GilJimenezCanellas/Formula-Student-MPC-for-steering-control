@@ -10,8 +10,8 @@ Car:
   # Cr: -1.2705   #-1.1705 
   # Df: 2208.0635 # 2785.4 
   # Dr: 2563.599  # 3152.3 
-  Cf: -50000  # Front tire cornering stiffness
-  Cr: -50000  # Rear tire cornering stiffness
+  Cf: -50000 #-50000  # Front tire cornering stiffness
+  Cr: -50000 #-50000  # Rear tire cornering stiffness
 
 MPC:
   n_horizon: 65
@@ -21,16 +21,17 @@ MPC:
   Ts: 0.025
   Disc: 0.025
   verbose: true
+  latency: 3
   q_lat: 1.0
   q_vy: 0.0
-  q_phi: 0.2
-  q_r: 0.2
+  q_phi: 0.5
+  q_r: 0.0
   q_delta: 0.0
-  r_delta: 1.0
+  r_delta: 10000.0
   p_lat: 1.0
   p_vy: 0.0
-  p_phi: 1.0
-  p_r: 0.2
+  p_phi: 0.5
+  p_r: 0.0
   p_delta: 0.0
 
 Topics:

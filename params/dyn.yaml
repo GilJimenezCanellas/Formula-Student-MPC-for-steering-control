@@ -10,7 +10,7 @@ dictitems:
       parameters: !!python/object/new:dynamic_reconfigure.encoding.Config
         state: []
       parent: 0
-      q_delta: 0.3
+      q_delta: 0.0
       q_d: 0.1
       q_head: 0.0
       q_lat: 0.5
@@ -22,7 +22,7 @@ dictitems:
       type: ''
     state: []
   latency: 1
-  q_delta: 0.3
+  q_delta: 0.
   q_d: 0.1
   q_head: 0.0
   q_lat: 0.5

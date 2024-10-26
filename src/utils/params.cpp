@@ -18,6 +18,7 @@ Params::Params(ros::NodeHandle* nh) {
     nh->getParam("MPC/Ts",         mpc.Ts);
     nh->getParam("MPC/Disc",       mpc.disc);
     nh->getParam("MPC/verbose",    mpc.verbose);
+    nh->getParam("MPC/latency",    mpc.latency);
     nh->getParam("MPC/q_lat",      mpc.q_lat);
     nh->getParam("MPC/q_vy",       mpc.q_vy);
     nh->getParam("MPC/q_phi",      mpc.q_phi);

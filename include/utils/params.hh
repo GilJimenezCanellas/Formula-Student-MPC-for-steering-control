@@ -28,6 +28,7 @@ class Params {
             bool verbose = false;
             
             // Weights
+            int latency = 3;
             double q_lat;
             double q_vy;
             double q_phi;

@@ -47,6 +47,7 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     car_state.resize(7);
 
     // Initialize weights
+    latency_ = params->mpc.latency;
     q_lat_   = params->mpc.q_lat;
     q_vy_    = params->mpc.q_vy;
     q_phi_   = params->mpc.q_phi;
@@ -59,11 +60,7 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     p_r_     = params->mpc.p_r;
     p_delta_ = params->mpc.p_delta;
 
-    auto tac = chrono::system_clock::now();
     createWeights();
-    auto tic = chrono::system_clock::now();
-    chrono::duration<double> comput_time = tic - tac;
-    if (verbose_) ROS_WARN("Elapsed time to create weights: %f ms", comput_time.count()*1000.0);
 
     // Publishers
     pubSteering = nh_->advertise<as_msgs::CarCommands>(params->topics.out_steering, 1);
@@ -96,6 +93,8 @@ void MPC::reconfigure(ltv_mpc::dynamicConfig& config) {
         p_phi_   = config.p_phi;
         p_r_     = config.p_r;
         p_delta_ = config.p_delta;
+
+        createWeights();
 
         dynamic_recieved_ = true;
 
@@ -165,7 +164,7 @@ void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg) {
         auto total_tic = chrono::system_clock::now();
         comput_time_ = total_tic - total_tac;
 
-        if (verbose_) ROS_WARN("Elapsed time: %f ms", comput_time_.count()*1000.0);
+        if (verbose_) ROS_WARN("TOTAAAAL ELAPSED TIME: %f ms", comput_time_.count()*1000.0);
 
         tac = chrono::system_clock::now();
 
@@ -204,7 +203,8 @@ void MPC::findReferences() {
     // Precompute cos and sin of reference heading
     reference_x = planner(selected_index[0], 0);
     reference_y = planner(selected_index[0], 1);
-    reference_heading = planner(selected_index[0], 2);
+    reference_heading = calcHeading(planner(selected_index[0]+1, 0) - planner(selected_index[0], 0), 
+                                    planner(selected_index[0]+1, 1) - planner(selected_index[0], 1));
     cos_ref = cos(reference_heading);
     sin_ref = sin(reference_heading);
 
@@ -265,6 +265,11 @@ void MPC::findReferences() {
     }
     // Fill x_ref vector [x_ref1 x_ref2 ... x_refN]^T, without x_ref0 which is irrelevant
     x_ref = x_ref_aux.block(n_states_, 0, n_states_*n_horizon_, 1);
+
+    // Print the first 10 values of x_ref
+    if (verbose_) {
+        std::cout << "First 10 values of x_ref: \n" << x_ref.block(0, 0, 10, 1).transpose() << std::endl;
+    }
 }
 
 // This function has four main things to do
@@ -290,13 +295,28 @@ void MPC::createModelMatrices() {
     x0(3, 0) = car_state(5); // yaw rate
     x0(4, 0) = car_state(6); // Steering
 
+    // Print the initial state vector x0
+    if (verbose_) {
+        std::cout << "Initial state vector x0: \n" << x0.transpose() << std::endl;
+    }
+
     // Fill A matrix (x_dot = Ax + Bu)
-    double vx = car_state(3);
+    double vx = (car_state(3) > 1.0) ? car_state(3) : 1.0;
     A = MatrixXd::Zero(n_states_, n_states_);
+    // A(0, 1) = 1;
+    // A(0, 2) = vx;
+    // A(1, 1) = (vx > 5.0) ? (Cf_+Cr_) / (m_*vx)                  : 0.0;
+    // A(1, 3) = (vx > 5.0) ? ((lf_*Cf_ - lr_*Cr_) / (m_*vx)) - vx : 0.0;
+    // A(1, 4) = (vx > 5.0) ? - Cf_ / m_                           : 0.0;
+    // A(2, 3) = 1;
+    // A(3, 1) = (vx > 5.0) ? (lf_*Cf_ - lr_*Cr_) / (Iz_*vx)          : 0.0;
+    // A(3, 3) = (vx > 5.0) ? -(lf_*lf_*Cf_ + lr_*lr_*Cr_) / (Iz_*vx) : 0.0;
+    // A(3, 4) = (vx > 5.0) ? -(lf_*Cf_) / Iz_                        : 0.0;
+    // A(4, 4) = 1;
     A(0, 1) = 1;
     A(0, 2) = vx;
     A(1, 1) = (Cf_+Cr_) / (m_*vx);
-    A(1, 3) = (lf_*Cf_ - lr_*Cr_) / (m_*vx);
+    A(1, 3) = ((lf_*Cf_ - lr_*Cr_) / (m_*vx)) - vx;
     A(1, 4) = - Cf_ / m_;
     A(2, 3) = 1;
     A(3, 1) = (lf_*Cf_ - lr_*Cr_) / (Iz_*vx);
@@ -310,16 +330,30 @@ void MPC::createModelMatrices() {
     B(3, 0) = -(lf_*Cf_) / Iz_;
     B(4, 0) = 1;
 
-    // Discretize the system (for now using Euler method)
+    // Discretize the system (for now using Euler's method)
     // Fill C and D matrices (x(k+1) = Cx(k) + Du(k))
-    C = MatrixXd::Identity(n_states_, n_states_) + A * Ts_;
-    D = B * Ts_;
+    // C = MatrixXd::Identity(n_states_, n_states_) + A * Ts_;
+    // D = B * Ts_;
+
+    MatrixXd A_discrete = (A * Ts_).exp(); // Matrix exponential of A * Ts_
+
+    // Discrete-time system matrix C
+    C = A_discrete;
+
+    // For D, you can approximate the integral with the following:
+    MatrixXd I = MatrixXd::Identity(n_states_, n_states_);
+    D = (A_discrete - I) * A.ldlt().solve(B);
+
+    // Print C and D matrices
+    if (verbose_) {
+        std::cout << "Matrix C: \n" << C << std::endl;
+        std::cout << "Matrix D: \n" << D << std::endl;
+    }
 
     auto tic = chrono::system_clock::now();
     chrono::duration<double> comput_time = tic - tac;
     if (verbose_) ROS_WARN("Elapsed time to build A, B, C, D: %f ms", comput_time.count()*1000.0);
     tac = chrono::system_clock::now();
-
 
     // Build S and T matrices
     vector<MatrixXd> C_powers(n_horizon_ + 1);
@@ -338,6 +372,12 @@ void MPC::createModelMatrices() {
         }
     }
 
+    // Print the first 10x10 values of S and T matrices
+    if (verbose_) {
+        std::cout << "First 10x10 values of S: \n" << S.block(0, 0, 20, 5) << std::endl;
+        std::cout << "First 10x10 values of T: \n" << T.block(0, 0, 20, 5) << std::endl;
+    }
+
     tic = chrono::system_clock::now();
     comput_time = tic - tac;
     if (verbose_) ROS_WARN("Elapsed time to build S and T: %f ms", comput_time.count()*1000.0);
@@ -351,8 +391,20 @@ void MPC::createModelMatrices() {
     if (verbose_) ROS_WARN("Elapsed time to compute Q * S: %f ms", comput_time.count()*1000.0);
     tac = chrono::system_clock::now();
 
+    MatrixXd StQS = MatrixXd::Zero(n_horizon_, n_horizon_);
+
+    // for (size_t i = 0; i < n_horizon_; ++i) {
+    //     for (size_t j = 0; j <= i; ++j) {  // Only compute for non-zero blocks
+    //         StQS(i, j) = (S.block(i*n_states_, 0, n_states_, 1).transpose()*QS.block(j*n_states_, 0, n_states_, 1)).value();
+    //         if (i != j) {
+    //             StQS(j, i) = StQS(i, j);  // Symmetric matrix
+    //         }
+    //     }
+    // }
+    StQS = S.transpose() * QS;
+
     // Build H and g matrices
-    H = 2 * (S.transpose() * QS + R_);
+    H = 2 * (StQS + R_);
 
     tic = chrono::system_clock::now();
     comput_time = tic - tac;
@@ -360,6 +412,12 @@ void MPC::createModelMatrices() {
     tac = chrono::system_clock::now();
 
     g = (2 * (x0.transpose() * T.transpose() - x_ref.transpose()) * QS).transpose();
+
+    // Print the first 10x10 values of H and the first 10 values of g
+    if (verbose_) {
+        std::cout << "First 10x10 values of H: \n" << H.block(0, 0, 10, 10) << std::endl;
+        std::cout << "First 10 values of g: \n" << g.block(0, 0, 10, 1).transpose() << std::endl;
+    }
 
     tic = chrono::system_clock::now();
     comput_time = tic - tac;
@@ -374,8 +432,21 @@ void MPC::solve() {
     delta_u_opt = H.ldlt().solve(-g); // Cholesk variant (for positive and negative defined matrices)
     // delta_u_opt = H.llt().solve(-g); // Cholesky decomposition (need to find if H is positive define)
 
+    if (verbose_) {
+        std::cout << "First 10 values of delta_u_opt: \n" << delta_u_opt.block(0, 0, 10, 1).transpose() << std::endl;
+    }
+
+    // Print the first 10 values of delta_u_opt
+    for (size_t i = 0; i < n_horizon_; ++i) {
+        cout << "Predicted y position: " << planner_traj_frame[i](1) << ", Optimum y position: " << delta_u_opt(i*n_controls_, 0) << endl;
+    }
+
     // Calculate predicted states
     pred_states = S * delta_u_opt + T * x0;
+
+    if (verbose_) {
+        std::cout << "First 10 values of pred_states: \n" << pred_states.block(0, 0, 10, 1).transpose() << std::endl;
+    }
 }
 
 // Publish the messages
@@ -412,6 +483,24 @@ void MPC::visualize() {
     }
 
     rviz_.rviz_predicted(pred_positions_frame);
+
+    MatrixXd reference_position = MatrixXd::Zero(n_horizon_, 2);
+
+    for (size_t i = 0; i < n_horizon_; ++i) {
+        double rotated_x = planner_traj_frame[i](0);
+        double rotated_y = planner_traj_frame[i](1);
+        double inverse_rotated_x = rotated_x * cos_ref - rotated_y * sin_ref;
+        double inverse_rotated_y = rotated_x * sin_ref + rotated_y * cos_ref;
+        double global_x = inverse_rotated_x + reference_x;
+        double global_y = inverse_rotated_y + reference_y;
+
+        cout << "Predicted x position: " << planner_traj_frame[i](0) << ", Predicted y position: " << planner_traj_frame[i](1) << endl;
+
+        reference_position(i, 0) = planner_traj_frame[i](0);// global_x;
+        reference_position(i, 1) = planner_traj_frame[i](1);// global_y;
+    }
+
+    rviz_.rviz_actual(reference_position);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -446,12 +535,22 @@ void MPC::createWeights() {
     }
     Q_.block((n_horizon_-1)*n_states_, (n_horizon_-1)*n_states_, n_states_, n_states_) = P;
 
-    q_diag = Q.diagonal();
+    q_diag = Q_.diagonal();
+
+    // Print the first 20x20 values of Q_
+    if (verbose_) {
+        std::cout << "First 20x20 values of Q_: \n" << Q_.block(0, 0, 20, 20) << std::endl;
+    }
 
     // Create matrix R_
     R_ = MatrixXd::Zero(n_horizon_*n_controls_, n_horizon_*n_controls_);
     for (size_t i = 0; i < n_horizon_; ++i) {
         R_.block(i*n_controls_, i*n_controls_, n_controls_, n_controls_) = R;
+    }
+
+    // Print the first 20x20 values of R_
+    if (verbose_) {
+        std::cout << "First 20x20 values of R_: \n" << R_.block(0, 0, 20, 20) << std::endl;
     }
 }
 
@@ -495,9 +594,12 @@ double MPC::continuous(const double &psi, const double &psi_last) {
 
 void MPC::prepareMsg(as_msgs::CarCommands *msg) {
 
+    double steering = pred_states(4+latency_*n_states_, 0);
+    if (isnan(steering) || car_state(3) < 5.0) steering = 0.0;
+
     msg->header.stamp = ros::Time::now();
     msg->motor = 0.0;
-    msg->steering = steeringSafety(pred_states(4+latency_*n_states_, 0));
+    msg->steering = steeringSafety(steering);
 }
 
 double MPC::steeringSafety(const double &steering) {
