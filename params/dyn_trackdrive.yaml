@@ -10,30 +10,30 @@ dictitems:
       parameters: !!python/object/new:dynamic_reconfigure.encoding.Config
         state: []
       parent: 0
-      q_lat: 250.0
+      q_lat: 2.0
       q_vy: 0.0
-      q_phi: 250.0
+      q_phi: 0.5
       q_r: 0.0
       q_delta: 0.0
-      r_delta: 10000.0
-      p_lat: 250.0
+      r_delta: 1.0
+      p_lat: 100.0
       p_vy: 0.0
-      p_phi: 250.0
+      p_phi: 100.0
       p_r: 0.0
       p_delta: 0.0
       state: true
       type: ''
     state: []
   latency: 4
-  q_lat: 250.0
+  q_lat: 2.0
   q_vy: 0.0
-  q_phi: 250.0
+  q_phi: 0.5
   q_r: 0.0
   q_delta: 0.0
-  r_delta: 1000.0
-  p_lat: 250.0
+  r_delta: 1.0
+  p_lat: 100.0
   p_vy: 0.0
-  p_phi: 250.0
+  p_phi: 100.0
   p_r: 0.0
   p_delta: 0.0
 state: []

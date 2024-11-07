@@ -1,9 +1,8 @@
 cmake_minimum_required(VERSION 3.0.2)
 project(ltv_mpc)
 
-set(CMAKE_CXX_FLAGS "-fpermissive -fopenmp -std=c++11")
+add_compile_options(-std=c++17)
 set(CMAKE_BUILD_TYPE "Release")
-
 
 find_package(catkin REQUIRED COMPONENTS
   roscpp
@@ -14,18 +13,8 @@ find_package(catkin REQUIRED COMPONENTS
   as_msgs
 )
 
-find_package(OpenMP REQUIRED)
-if(OPENMP_FOUND)
-  message(STATUS "OPENMP FOUND")
-  set(OpenMP_FLAGS ${OpenMP_CXX_FLAGS})
-  set(OpenMP_LIBS gomp)
-else()
-  message(WARNING "OPENMP NOT FOUND, multithread isn't available")
-endif()
-
+find_package(OpenMP)
 find_package(Eigen3 REQUIRED)
-
-include_directories(${EIGEN3_INCLUDE_DIR})
 
 generate_dynamic_reconfigure_options(
   cfg/dynamic.cfg
@@ -48,13 +37,17 @@ add_library(${PROJECT_NAME}
   src/mpc.cpp 
   src/utils/params.cpp
   src/utils/vis_tools.cpp
-  
 )
 
-target_link_libraries(${PROJECT_NAME}_exec ${catkin_LIBRARIES} ${PROJECT_NAME})
+target_link_libraries(${PROJECT_NAME}_exec 
+  ${catkin_LIBRARIES} 
+  ${PROJECT_NAME} 
+  OpenMP::OpenMP_CXX
+)
 
-# add_dependencies(${PROJECT_NAME} as_msgs_generate_messages_cpp)
+target_link_libraries(${PROJECT_NAME} 
+  ${catkin_LIBRARIES} 
+  OpenMP::OpenMP_CXX
+)
+
 add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}_gencfg)
-
-# Mandatory for parallelism (OpenMP)
-target_compile_options(${PROJECT_NAME} PRIVATE ${OpenMP_FLAGS})

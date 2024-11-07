@@ -3,7 +3,7 @@ close all;
 clc;
 
 % MPC parameters
-mpc.n_horizon_ = 60;
+mpc.n_horizon_ = 65;
 mpc.n_states_ = 5;
 mpc.Ts_ = 0.025;
 mpc.q_lat_ = 2.0;
@@ -12,9 +12,9 @@ mpc.q_phi_ = 0.1;
 mpc.q_r_ = 0.0;
 mpc.q_delta_ = 0.0;
 mpc.r_delta_ = 0.5;
-mpc.p_lat_ = 1.0;
+mpc.p_lat_ = 100.0;
 mpc.p_vy_ = 0.0;
-mpc.p_phi_ = 1.0;
+mpc.p_phi_ = 100.0;
 mpc.p_r_ = 0.0;
 mpc.p_delta_ = 0.0;
 

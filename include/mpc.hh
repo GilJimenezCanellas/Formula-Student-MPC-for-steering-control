@@ -17,6 +17,7 @@
 #include <chrono>
 #include <time.h>
 #include <numeric>
+#include <fstream>
 
 #include "utils/kdtree.h"
 #include "utils/params.hh"
@@ -61,11 +62,11 @@ class MPC {
         kdt::KDTree<Point> planner_tree_;
 
         // Optimization matrices
-        MatrixXd x0, x_ref, A, B, C, D, Q, P, R, Q_, R_, S, T, H, g;
-        VectorXd q_diag;
+        MatrixXd A, C, Q, P, R, Q_, R_, S, T, H;
+        VectorXd B, D, x0, x_ref, q_diag, g;
 
         // Solution matrix
-        MatrixXd delta_u_opt, pred_states;
+        VectorXd delta_u_opt, pred_states;
 
         // Planner and state matrices
         MatrixXd planner;
@@ -97,6 +98,9 @@ class MPC {
         ros::NodeHandle* nh_;
         Params* params_;
         VisualizationTools rviz_;
+
+        // DEBUGGING
+        void appendSingleRowToCSV(const std::vector<double>& vec, const std::vector<double>& vec2);
 
     public:
     

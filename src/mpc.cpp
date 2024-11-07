@@ -22,12 +22,12 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     Cr_ = params->car.Cr;
 
     // Initialize mpc matrices
-    x0.resize(n_states_, 1);
-    x_ref.resize(n_states_*n_horizon_, 1);
+    x0.resize(n_states_);
+    x_ref.resize(n_states_*n_horizon_);
     A.resize(n_states_, n_states_);
-    B.resize(n_states_, n_controls_);
+    B.resize(n_states_);
     C.resize(n_states_, n_states_);
-    D.resize(n_states_, n_controls_);
+    D.resize(n_states_);
     Q.resize(n_states_, n_states_);
     P.resize(n_states_, n_states_);
     R.resize(n_controls_, n_controls_);
@@ -37,9 +37,9 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     S.resize(n_horizon_*n_states_, n_horizon_);
     T.resize(n_horizon_*n_states_, n_states_);
     H.resize(n_horizon_, n_horizon_);
-    g.resize(n_horizon_, 1);
-    delta_u_opt.resize(n_horizon_*n_controls_, 1);
-    pred_states.resize(n_horizon_*n_states_, 1);
+    g.resize(n_horizon_);
+    delta_u_opt.resize(n_horizon_*n_controls_);
+    pred_states.resize(n_horizon_*n_states_);
     planner_traj_frame.resize(n_horizon_+1);
 
     // Planner and State matrices
@@ -209,7 +209,11 @@ void MPC::findReferences() {
     sin_ref = sin(reference_heading);
 
     // Auxiliar x_ref matrix
-    MatrixXd x_ref_aux = MatrixXd::Zero(n_states_*(n_horizon_+1), 1);
+    VectorXd x_ref_aux = VectorXd::Zero(n_states_*(n_horizon_+1));
+
+    for (size_t i = 0; i < n_states_*(n_horizon_+1); ++i) {
+        x_ref_aux(i) = 0.0;
+    }
 
     for (size_t i = 0; i <= n_horizon_; ++i) {
         double x = planner(selected_index[i], 0);
@@ -289,11 +293,20 @@ void MPC::createModelMatrices() {
     double heading_rotated = car_state(2) - reference_heading;
 
     // Fill initial/measured state
-    x0(0, 0) = rotated_y; // y
-    x0(1, 0) = car_state(4); // vy
-    x0(2, 0) = heading_rotated; // heading respect the reference frame
-    x0(3, 0) = car_state(5); // yaw rate
-    x0(4, 0) = car_state(6); // Steering
+    x0(0) = rotated_y; // y
+    x0(1) = car_state(4); // vy
+    x0(2) = heading_rotated; // heading respect the reference frame
+    x0(3) = car_state(5); // yaw rate
+    x0(4) = car_state(6); // Steering
+
+    // Debugging
+    vector<double> x0_vec = {rotated_y, car_state(4), heading_rotated, car_state(5), car_state(6)};
+    vector<double> xref_vec(n_horizon_ * n_states_);
+    for (size_t i = 0; i < n_horizon_*n_states_; ++i) {
+        xref_vec[i] = x_ref(i);
+    }
+
+    // appendSingleRowToCSV(x0_vec, xref_vec);
 
     // Print the initial state vector x0
     if (verbose_) {
@@ -301,53 +314,40 @@ void MPC::createModelMatrices() {
     }
 
     // Fill A matrix (x_dot = Ax + Bu)
-    double vx = (car_state(3) > 1.0) ? car_state(3) : 1.0;
-    A = MatrixXd::Zero(n_states_, n_states_);
-    // A(0, 1) = 1;
-    // A(0, 2) = vx;
-    // A(1, 1) = (vx > 5.0) ? (Cf_+Cr_) / (m_*vx)                  : 0.0;
-    // A(1, 3) = (vx > 5.0) ? ((lf_*Cf_ - lr_*Cr_) / (m_*vx)) - vx : 0.0;
-    // A(1, 4) = (vx > 5.0) ? - Cf_ / m_                           : 0.0;
-    // A(2, 3) = 1;
-    // A(3, 1) = (vx > 5.0) ? (lf_*Cf_ - lr_*Cr_) / (Iz_*vx)          : 0.0;
-    // A(3, 3) = (vx > 5.0) ? -(lf_*lf_*Cf_ + lr_*lr_*Cr_) / (Iz_*vx) : 0.0;
-    // A(3, 4) = (vx > 5.0) ? -(lf_*Cf_) / Iz_                        : 0.0;
-    // A(4, 4) = 1;
-    A(0, 1) = 1;
-    A(0, 2) = vx;
-    A(1, 1) = (Cf_+Cr_) / (m_*vx);
-    A(1, 3) = ((lf_*Cf_ - lr_*Cr_) / (m_*vx)) - vx;
-    A(1, 4) = - Cf_ / m_;
-    A(2, 3) = 1;
-    A(3, 1) = (lf_*Cf_ - lr_*Cr_) / (Iz_*vx);
-    A(3, 3) = -(lf_*lf_*Cf_ + lr_*lr_*Cr_) / (Iz_*vx);
-    A(3, 4) = -(lf_*Cf_) / Iz_;
-    A(4, 4) = 1;
+    double vx = (car_state(3) > 5.0) ? car_state(3) : 5.0;
 
-    // Fill B matrix
-    B = MatrixXd::Zero(n_states_, n_controls_);
-    B(1, 0) = - Cf_ / m_;
-    B(3, 0) = -(lf_*Cf_) / Iz_;
-    B(4, 0) = 1;
+    // Define matrix A
+    A << 0, 1, vx, 0, 0,
+         0, (Cf_ + Cr_) / (m_ * vx), 0, ((lf_ * Cf_ - lr_ * Cr_) / (m_ * vx)) - vx, -Cf_ / m_,
+         0, 0, 0, 1, 0,
+         0, (lf_ * Cf_ - lr_ * Cr_) / (Iz_ * vx), 0, (lf_ * lf_ * Cf_ + lr_ * lr_ * Cr_) / (Iz_ * vx), -lf_ * Cf_ / Iz_,
+         0, 0, 0, 0, 1;
+
+    // Define vector b
+    B << 0,
+         -Cf_ / m_,
+         0,
+         -lf_ * Cf_ / Iz_,
+         1;
 
     // Discretize the system (for now using Euler's method)
     // Fill C and D matrices (x(k+1) = Cx(k) + Du(k))
-    // C = MatrixXd::Identity(n_states_, n_states_) + A * Ts_;
-    // D = B * Ts_;
+    C = MatrixXd::Identity(n_states_, n_states_) + A * Ts_;
+    D = B * Ts_;
 
-    MatrixXd A_discrete = (A * Ts_).exp(); // Matrix exponential of A * Ts_
+    // MatrixXd A_discrete = (A * Ts_).exp(); // Matrix exponential of A * Ts_
 
-    // Discrete-time system matrix C
-    C = A_discrete;
+    // // Discrete-time system matrix C
+    // C = A_discrete;
 
-    // For D, you can approximate the integral with the following:
-    MatrixXd I = MatrixXd::Identity(n_states_, n_states_);
-    D = (A_discrete - I) * A.ldlt().solve(B);
+    // // For D, you can approximate the integral with the following:
+    // MatrixXd I = MatrixXd::Identity(n_states_, n_states_);
+    // D = (A_discrete - I) * A.ldlt().solve(B);
 
     // Print C and D matrices
     if (verbose_) {
-        std::cout << "Matrix C: \n" << C << std::endl;
-        std::cout << "Matrix D: \n" << D << std::endl;
+        // std::cout << "Matrix C: \n" << C << std::endl;
+        // std::cout << "Matrix D: \n" << D << std::endl;
     }
 
     auto tic = chrono::system_clock::now();
@@ -374,8 +374,8 @@ void MPC::createModelMatrices() {
 
     // Print the first 10x10 values of S and T matrices
     if (verbose_) {
-        std::cout << "First 10x10 values of S: \n" << S.block(0, 0, 20, 5) << std::endl;
-        std::cout << "First 10x10 values of T: \n" << T.block(0, 0, 20, 5) << std::endl;
+        // std::cout << "First 10x10 values of S: \n" << S.block(0, 0, 20, 5) << std::endl;
+        // std::cout << "First 10x10 values of T: \n" << T.block(0, 0, 20, 5) << std::endl;
     }
 
     tic = chrono::system_clock::now();
@@ -415,8 +415,8 @@ void MPC::createModelMatrices() {
 
     // Print the first 10x10 values of H and the first 10 values of g
     if (verbose_) {
-        std::cout << "First 10x10 values of H: \n" << H.block(0, 0, 10, 10) << std::endl;
-        std::cout << "First 10 values of g: \n" << g.block(0, 0, 10, 1).transpose() << std::endl;
+        // std::cout << "First 10x10 values of H: \n" << H.block(0, 0, 10, 10) << std::endl;
+        // std::cout << "First 10 values of g: \n" << g.block(0, 0, 10, 1).transpose() << std::endl;
     }
 
     tic = chrono::system_clock::now();
@@ -438,7 +438,7 @@ void MPC::solve() {
 
     // Print the first 10 values of delta_u_opt
     for (size_t i = 0; i < n_horizon_; ++i) {
-        cout << "Predicted y position: " << planner_traj_frame[i](1) << ", Optimum y position: " << delta_u_opt(i*n_controls_, 0) << endl;
+        // cout << "Predicted y position: " << planner_traj_frame[i](1) << ", Optimum y position: " << delta_u_opt(i*n_controls_, 0) << endl;
     }
 
     // Calculate predicted states
@@ -470,7 +470,7 @@ void MPC::visualize() {
 
     for (size_t i = 0; i < n_horizon_; ++i) {
         double rotated_x = planner_traj_frame[i](0);
-        double rotated_y = pred_states(i*n_states_, 0);
+        double rotated_y = pred_states(i*n_states_);
         double inverse_rotated_x = rotated_x * cos_ref - rotated_y * sin_ref;
         double inverse_rotated_y = rotated_x * sin_ref + rotated_y * cos_ref;
         double global_x = inverse_rotated_x + reference_x;
@@ -478,8 +478,8 @@ void MPC::visualize() {
 
         pred_positions_frame(i, 0) = global_x;
         pred_positions_frame(i, 1) = global_y;
-        pred_positions_frame(i, 2) = continuous(pred_states(i*n_states_ + 2, 0) + reference_heading, 0.0);
-        pred_positions_frame(i, 3) = pred_states(i*n_states_ + 4, 0);
+        pred_positions_frame(i, 2) = continuous(pred_states(i*n_states_ + 2) + reference_heading, 0.0);
+        pred_positions_frame(i, 3) = pred_states(i*n_states_ + 4);
     }
 
     rviz_.rviz_predicted(pred_positions_frame);
@@ -494,7 +494,7 @@ void MPC::visualize() {
         double global_x = inverse_rotated_x + reference_x;
         double global_y = inverse_rotated_y + reference_y;
 
-        cout << "Predicted x position: " << planner_traj_frame[i](0) << ", Predicted y position: " << planner_traj_frame[i](1) << endl;
+        // cout << "Predicted x position: " << planner_traj_frame[i](0) << ", Predicted y position: " << planner_traj_frame[i](1) << endl;
 
         reference_position(i, 0) = planner_traj_frame[i](0);// global_x;
         reference_position(i, 1) = planner_traj_frame[i](1);// global_y;
@@ -594,8 +594,8 @@ double MPC::continuous(const double &psi, const double &psi_last) {
 
 void MPC::prepareMsg(as_msgs::CarCommands *msg) {
 
-    double steering = pred_states(4+latency_*n_states_, 0);
-    if (isnan(steering) || car_state(3) < 5.0) steering = 0.0;
+    double steering = pred_states(4+latency_*n_states_);
+    // if (isnan(steering) || car_state(3) < 5.0) steering = 0.0;
 
     msg->header.stamp = ros::Time::now();
     msg->motor = 0.0;
@@ -608,4 +608,37 @@ double MPC::steeringSafety(const double &steering) {
     else if (steering > 25.0*M_PI/180.0) return 25.0*M_PI/180.0;
     else if (steering < -25.0*M_PI/180.0) return -25.0*M_PI/180.0;
     else return steering;
+}
+
+void MPC::appendSingleRowToCSV(const std::vector<double>& x0, const std::vector<double>& xref) {
+
+    std::string filename_x0 = "/home/gil/bcnemotorsport/src/ltv_mpc/test/data/x0.csv";
+    std::string filename_xref = "/home/gil/bcnemotorsport/src/ltv_mpc/test/data/xref.csv";
+    
+    // Open the CSV file in append mode
+    std::ofstream file_x0(filename_x0, std::ios::app);
+    std::ofstream file_xref(filename_xref, std::ios::app);
+
+    if (!file_x0.is_open()) {
+        std::cerr << "Error: Could not open x0.csv for writing" << std::endl;
+        return;
+    }
+    if (!file_xref.is_open()) {
+        std::cerr << "Error: Could not open xref.csv for writing" << std::endl;
+        return;
+    }
+
+    // Write the 5x1 vector as a new row in the CSV
+    for (size_t i = 0; i < x0.size()-1; ++i) {
+        file_x0 << x0[i] << ",";
+    }
+    file_x0 << x0[x0.size()-1] << "\n";
+
+    for (size_t i = 0; i < xref.size()-1; ++i) {
+        file_xref << xref[i] << ",";
+    }
+    file_xref << xref[xref.size()-1] << "\n";
+
+    file_x0.close();
+    file_xref.close();
 }
