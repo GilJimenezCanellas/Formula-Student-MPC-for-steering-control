@@ -2,7 +2,9 @@ cmake_minimum_required(VERSION 3.0.2)
 project(ltv_mpc)
 
 add_compile_options(-std=c++17)
-set(CMAKE_BUILD_TYPE "Release")
+# set(CMAKE_BUILD_TYPE "Release")
+# set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")
+add_compile_options(-O3)
 
 find_package(catkin REQUIRED COMPONENTS
   roscpp

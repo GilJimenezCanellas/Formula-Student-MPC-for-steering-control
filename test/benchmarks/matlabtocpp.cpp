@@ -7,7 +7,7 @@ using namespace Eigen;
 using namespace std;
 
 int main() {
-    // Define your parameters (these should be defined based on your application)
+    // Define the parameters
     int n_states = 5;
     int n_horizon = 60;
     double vx = 10.0;
@@ -32,7 +32,7 @@ int main() {
     double x_ref_r = 0.0;
     double x_ref_delta = 0.0;
 
-    // Initialize matrices with zeros
+    // Initialize matrices and vectors with zeros
     MatrixXd A = MatrixXd::Zero(n_states, n_states);
     VectorXd b = VectorXd::Zero(n_states);
     MatrixXd C = MatrixXd::Zero(n_states, n_states);
@@ -42,15 +42,9 @@ int main() {
     MatrixXd H = MatrixXd::Zero(n_horizon, n_horizon);
     VectorXd g = VectorXd::Zero(n_horizon);
 
-    // Try sparse
-    // SparseMatrix<double> S_sparse(n_states * n_horizon, n_horizon);
-    // SparseMatrix<double> Q_sparse(n_states * n_horizon, n_states * n_horizon);
-    // SparseMatrix<double> R_sparse(n_horizon, n_horizon);
-    // SparseMatrix<double> QS_sparse(n_states * n_horizon, n_horizon);
-    // SparseMatrix<double> StQS_sparse(n_horizon, n_horizon);
-
     // Measure time for printing matrices
     auto start = chrono::high_resolution_clock::now();
+    auto start_total = chrono::high_resolution_clock::now();
 
     // Define matrix A
     A << 0, 1, vx, 0, 0,
@@ -70,12 +64,12 @@ int main() {
     // cout << "Matrix A:\n" << A << "\n\n";
     // cout << "Vector b:\n" << b << "\n\n";
     chrono::duration<double> elapsed = end - start;
-    cout << "Time taken to output initial matrices: " << elapsed.count()*1000 << " miliseconds\n\n";
+    cout << "Time taken to construct matrices A and B: " << elapsed.count()*1000 << " miliseconds\n\n";
+    start = chrono::high_resolution_clock::now();
 
     C = MatrixXd::Identity(n_states, n_states) + A * Ts;
     D = b * Ts;
 
-    start = chrono::high_resolution_clock::now();
     // cout << "Updated Matrix C:\n" << C << "\n\n";
     // cout << "Updated Matrix D:\n" << D << "\n\n";
     end = chrono::high_resolution_clock::now();
@@ -246,6 +240,9 @@ int main() {
     end = chrono::high_resolution_clock::now();
     elapsed = end - start;
     cout << "Time taken to solve the optimization problem: " << elapsed.count()*1000 << " miliseconds\n\n";
+
+    elapsed = end - start_total;
+    cout << "Total time taken: " << elapsed.count()*1000 << " miliseconds\n\n";
 
     cout << "Optimal control input delta_u_opt:\n" << delta_u_opt(0) << "\n";
 

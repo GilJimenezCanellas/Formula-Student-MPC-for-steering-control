@@ -205,6 +205,7 @@ void MPC::findReferences() {
     reference_y = planner(selected_index[0], 1);
     reference_heading = calcHeading(planner(selected_index[0]+1, 0) - planner(selected_index[0], 0), 
                                     planner(selected_index[0]+1, 1) - planner(selected_index[0], 1));
+    reference_heading = continuous(reference_heading, 0.0);
     cos_ref = cos(reference_heading);
     sin_ref = sin(reference_heading);
 
@@ -291,6 +292,7 @@ void MPC::createModelMatrices() {
     double translated_y = car_state(1) - reference_y;
     double rotated_y = -translated_x * sin_ref + translated_y * cos_ref; 
     double heading_rotated = car_state(2) - reference_heading;
+    heading_rotated = continuous(heading_rotated, 0.0);
 
     // Fill initial/measured state
     x0(0) = rotated_y; // y
