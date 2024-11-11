@@ -11,7 +11,8 @@
 
 #include <iostream>
 #include <signal.h>
-#include <eigen3/Eigen/Dense>
+#define EIGEN_DONT_PARALLELIZE
+#include <Eigen/Dense>
 #include <unsupported/Eigen/MatrixFunctions>
 #include <vector>
 #include <chrono>

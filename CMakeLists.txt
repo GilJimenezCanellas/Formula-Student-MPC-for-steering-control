@@ -2,9 +2,8 @@ cmake_minimum_required(VERSION 3.0.2)
 project(ltv_mpc)
 
 add_compile_options(-std=c++17)
-# set(CMAKE_BUILD_TYPE "Release")
-# set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")
-add_compile_options(-O3)
+set(CMAKE_BUILD_TYPE "Release")
+set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")
 
 find_package(catkin REQUIRED COMPONENTS
   roscpp
@@ -26,6 +25,9 @@ catkin_package(
   INCLUDE_DIRS include
   LIBRARIES ${PROJECT_NAME}
 )
+
+# target_include_directories(${PROJECT_NAME} PRIVATE "/usr/include/eigen3")
+# target_include_directories(${PROJECT_NAME}_exec PRIVATE "/usr/include/eigen3")
 
 include_directories(
   include

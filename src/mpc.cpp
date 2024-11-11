@@ -28,11 +28,11 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     B.resize(n_states_);
     C.resize(n_states_, n_states_);
     D.resize(n_states_);
-    Q.resize(n_states_, n_states_);
+    // Q.resize(n_states_, n_states_);
     P.resize(n_states_, n_states_);
     R.resize(n_controls_, n_controls_);
-    Q_.resize(n_horizon_*n_states_, n_horizon_*n_states_);
-    q_diag.resize(n_horizon_*n_states_);
+    // Q_.resize(n_horizon_*n_states_, n_horizon_*n_states_);
+    // q_diag.resize(n_horizon_*n_states_);
     R_.resize(n_horizon_*n_controls_, n_horizon_*n_controls_);
     S.resize(n_horizon_*n_states_, n_horizon_);
     T.resize(n_horizon_*n_states_, n_states_);
@@ -41,6 +41,8 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     delta_u_opt.resize(n_horizon_*n_controls_);
     pred_states.resize(n_horizon_*n_states_);
     planner_traj_frame.resize(n_horizon_+1);
+
+    S = MatrixXd::Zero(n_horizon_*n_states_, n_horizon_);
 
     // Planner and State matrices
     planner.resize(n_planning_, 9);
@@ -161,8 +163,11 @@ void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg) {
         tic = chrono::system_clock::now();
         comput_time = tic - tac;
         if (verbose_) ROS_WARN("Elapsed time to solve: %f ms", comput_time.count()*1000.0);
-        auto total_tic = chrono::system_clock::now();
-        comput_time_ = total_tic - total_tac;
+        comput_time_ = tic - total_tac;
+
+        std_msgs::Float64 comput_time_msg;
+        comput_time_msg.data = comput_time_.count() * 1000.0;
+        pubComputTime.publish(comput_time_msg);
 
         if (verbose_) ROS_WARN("TOTAAAAL ELAPSED TIME: %f ms", comput_time_.count()*1000.0);
 
@@ -173,6 +178,7 @@ void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg) {
 
         tic = chrono::system_clock::now();
         comput_time = tic - tac;
+
         if (verbose_) ROS_WARN("Elapsed time to publish and visualize: %f ms", comput_time.count()*1000.0);
 
     } else {
@@ -332,19 +338,19 @@ void MPC::createModelMatrices() {
          -lf_ * Cf_ / Iz_,
          1;
 
-    // Discretize the system (for now using Euler's method)
-    // Fill C and D matrices (x(k+1) = Cx(k) + Du(k))
-    C = MatrixXd::Identity(n_states_, n_states_) + A * Ts_;
-    D = B * Ts_;
+    // // Discretize the system (for now using Euler's method)
+    // // Fill C and D matrices (x(k+1) = Cx(k) + Du(k))
+    // C = MatrixXd::Identity(n_states_, n_states_) + A * Ts_;
+    // D = B * Ts_;
 
-    // MatrixXd A_discrete = (A * Ts_).exp(); // Matrix exponential of A * Ts_
+    MatrixXd A_discrete = (A * Ts_).exp(); // Matrix exponential of A * Ts_
 
-    // // Discrete-time system matrix C
-    // C = A_discrete;
+    // Discrete-time system matrix C
+    C = A_discrete;
 
-    // // For D, you can approximate the integral with the following:
-    // MatrixXd I = MatrixXd::Identity(n_states_, n_states_);
-    // D = (A_discrete - I) * A.ldlt().solve(B);
+    // For D, you can approximate the integral with the following:
+    MatrixXd I = MatrixXd::Identity(n_states_, n_states_);
+    D = (A_discrete - I) * A.ldlt().solve(B);
 
     // Print C and D matrices
     if (verbose_) {
@@ -367,6 +373,8 @@ void MPC::createModelMatrices() {
     for (size_t i = 0; i < n_horizon_; ++i) {
         T.block(n_states_ * i, 0, n_states_, n_states_) = C_powers[i + 1];
     }
+
+    S = MatrixXd::Zero(n_horizon_ * n_states_, n_horizon_);
 
     for (size_t i = 0; i < n_horizon_; ++i) {
         for (size_t j = 0; j <= i; ++j) {
@@ -393,17 +401,19 @@ void MPC::createModelMatrices() {
     if (verbose_) ROS_WARN("Elapsed time to compute Q * S: %f ms", comput_time.count()*1000.0);
     tac = chrono::system_clock::now();
 
-    MatrixXd StQS = MatrixXd::Zero(n_horizon_, n_horizon_);
+    MatrixXd S_transpose = S.transpose();
 
-    // for (size_t i = 0; i < n_horizon_; ++i) {
-    //     for (size_t j = 0; j <= i; ++j) {  // Only compute for non-zero blocks
-    //         StQS(i, j) = (S.block(i*n_states_, 0, n_states_, 1).transpose()*QS.block(j*n_states_, 0, n_states_, 1)).value();
-    //         if (i != j) {
-    //             StQS(j, i) = StQS(i, j);  // Symmetric matrix
-    //         }
-    //     }
-    // }
-    StQS = S.transpose() * QS;
+    tic = chrono::system_clock::now();
+    comput_time = tic - tac;
+    if (verbose_) ROS_WARN("Elapsed time to compute S_transpose: %f ms", comput_time.count()*1000.0);
+    tac = chrono::system_clock::now();
+
+    MatrixXd StQS = S_transpose * QS;
+
+    tic = chrono::system_clock::now();
+    comput_time = tic - tac;
+    if (verbose_) ROS_WARN("Elapsed time to compute StQS: %f ms", comput_time.count()*1000.0);
+    tac = chrono::system_clock::now();
 
     // Build H and g matrices
     H = 2 * (StQS + R_);
@@ -510,13 +520,13 @@ void MPC::visualize() {
 
 void MPC::createWeights() {
 
-    // Create matrix Q
-    Q = MatrixXd::Zero(n_states_, n_states_);
-    Q(0, 0) = q_lat_;
-    Q(1, 1) = q_vy_;
-    Q(2, 2) = q_phi_;
-    Q(3, 3) = q_r_;
-    Q(4, 4) = q_delta_;
+    // // Create matrix Q
+    // Q = MatrixXd::Zero(n_states_, n_states_);
+    // Q(0, 0) = q_lat_;
+    // Q(1, 1) = q_vy_;
+    // Q(2, 2) = q_phi_;
+    // Q(3, 3) = q_r_;
+    // Q(4, 4) = q_delta_;
 
     // Create matrix P
     P = MatrixXd::Zero(n_states_, n_states_);
@@ -531,18 +541,26 @@ void MPC::createWeights() {
     R(0, 0) = r_delta_;
 
     // Create matrix Q_
-    Q_ = MatrixXd::Zero(n_horizon_*n_states_, n_horizon_*n_states_);
-    for (size_t i = 0; i < n_horizon_-1; ++i) {
-        Q_.block(i*n_states_, i*n_states_, n_states_, n_states_) = Q;
-    }
-    Q_.block((n_horizon_-1)*n_states_, (n_horizon_-1)*n_states_, n_states_, n_states_) = P;
+    // Q_ = MatrixXd::Zero(n_horizon_*n_states_, n_horizon_*n_states_);
+    // for (size_t i = 0; i < n_horizon_-1; ++i) {
+    //     Q_.block(i*n_states_, i*n_states_, n_states_, n_states_) = Q;
+    // }
+    // Q_.block((n_horizon_-1)*n_states_, (n_horizon_-1)*n_states_, n_states_, n_states_) = P;
 
-    q_diag = Q_.diagonal();
+    // q_diag = Q_.diagonal();
 
-    // Print the first 20x20 values of Q_
-    if (verbose_) {
-        std::cout << "First 20x20 values of Q_: \n" << Q_.block(0, 0, 20, 20) << std::endl;
+    VectorXd diag_values(n_states_);
+    diag_values << q_lat_, q_vy_, q_phi_, q_r_, q_delta_;
+
+    q_diag.resize(n_states_ * n_horizon_);
+    for (size_t i = 0; i < n_horizon_; ++i) {
+        q_diag.segment(i * n_states_, n_states_) = diag_values;
     }
+
+    // // Print the first 20x20 values of Q_
+    // if (verbose_) {
+    //     std::cout << "First 20x20 values of Q_: \n" << Q_.block(0, 0, 20, 20) << std::endl;
+    // }
 
     // Create matrix R_
     R_ = MatrixXd::Zero(n_horizon_*n_controls_, n_horizon_*n_controls_);

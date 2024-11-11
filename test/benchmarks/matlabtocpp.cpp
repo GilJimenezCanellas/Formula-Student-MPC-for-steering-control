@@ -1,6 +1,7 @@
 #include <iostream>
 #include <vector>
 #include <Eigen/Dense>
+#include <unsupported/Eigen/MatrixFunctions>
 #include <chrono>
 
 using namespace Eigen;
@@ -67,8 +68,14 @@ int main() {
     cout << "Time taken to construct matrices A and B: " << elapsed.count()*1000 << " miliseconds\n\n";
     start = chrono::high_resolution_clock::now();
 
-    C = MatrixXd::Identity(n_states, n_states) + A * Ts;
-    D = b * Ts;
+    // C = MatrixXd::Identity(n_states, n_states) + A * Ts;
+    // D = b * Ts;
+
+    // Matrix exponentials to discretize
+    MatrixXd A_discrete = (A * Ts).exp();
+    C = A_discrete;
+    MatrixXd I = MatrixXd::Identity(n_states, n_states);
+    D = (A_discrete - I) * A.ldlt().solve(b);
 
     // cout << "Updated Matrix C:\n" << C << "\n\n";
     // cout << "Updated Matrix D:\n" << D << "\n\n";
@@ -102,7 +109,7 @@ int main() {
     start = chrono::high_resolution_clock::now();
     
     // Initialize Q matrix and set diagonal elements
-    Eigen::MatrixXd Q(n_states, n_states);
+    // Eigen::MatrixXd Q(n_states, n_states);
     // Q(0, 0) = q_lat;
     // Q(1, 1) = q_vy;
     // Q(2, 2) = q_phi;
@@ -119,7 +126,7 @@ int main() {
     diag_values << q_lat, q_vy, q_phi, q_r, q_delta;
 
     VectorXd q_diag(n_states * n_horizon);
-    for (int i = 0; i < n_horizon; ++i) {
+    for (size_t i = 0; i < n_horizon; ++i) {
         q_diag.segment(i * n_states, n_states) = diag_values;
     }
 
@@ -148,7 +155,7 @@ int main() {
 
     // Create R_ matrix
     Eigen::MatrixXd R_ = Eigen::MatrixXd::Zero(n_horizon, n_horizon);
-    for (int i = 0; i < n_horizon; ++i) {
+    for (size_t i = 0; i < n_horizon; ++i) {
         R_(i, i) = r_delta;
     }
 
@@ -203,8 +210,8 @@ int main() {
     cout << "Time taken to compute QS: " << elapsed.count()*1000 << " miliseconds\n\n";
     start = chrono::high_resolution_clock::now();
 
-    MatrixXd StQS = MatrixXd::Zero(n_horizon, n_horizon);
-    StQS = S.transpose() * QS;
+    // MatrixXd StQS = MatrixXd::Zero(n_horizon, n_horizon);
+    MatrixXd StQS = S.transpose() * QS;
 
     // MatrixXd StQS = MatrixXd::Zero(n_horizon, n_horizon);
     // for (int i = 0; i < S.cols(); ++i) {  // assuming S.cols() == 60
