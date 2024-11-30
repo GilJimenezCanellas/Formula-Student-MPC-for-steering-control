@@ -11,14 +11,15 @@
 
 #include <iostream>
 #include <signal.h>
-#define EIGEN_DONT_PARALLELIZE
-#include <Eigen/Dense>
-#include <unsupported/Eigen/MatrixFunctions>
 #include <vector>
 #include <chrono>
 #include <time.h>
 #include <numeric>
 #include <fstream>
+
+#define EIGEN_DONT_PARALLELIZE
+#include <Eigen/Dense>
+#include <unsupported/Eigen/MatrixFunctions>
 
 #include "utils/kdtree.h"
 #include "utils/params.hh"
@@ -102,6 +103,14 @@ class MPC {
 
         // DEBUGGING
         void appendSingleRowToCSV(const std::vector<double>& vec, const std::vector<double>& vec2);
+
+        // Variable stiffness
+        double Bf;
+        double Br;
+        double Cf;
+        double Cr;
+        double Df;
+        double Dr;
 
     public:
     

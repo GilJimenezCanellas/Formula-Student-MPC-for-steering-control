@@ -16,9 +16,9 @@ dictitems:
       q_r: 0.0
       q_delta: 0.5 #1.0
       r_delta: 2.0 #2.0
-      p_lat: 2.0 #1.0
+      p_lat: 1000.0 #1.0
       p_vy: 0.0
-      p_phi: 2.0 #1.0
+      p_phi: 1000.0 #1.0
       p_r: 0.0
       p_delta: 0.0
       state: true
@@ -31,9 +31,9 @@ dictitems:
   q_r: 0.0
   q_delta: 0.5 #1.0
   r_delta: 1.0 #2.0
-  p_lat: 2.0 #1.0
+  p_lat: 1000.0 #1.0
   p_vy: 0.0
-  p_phi: 2.0 #1.0
+  p_phi: 1000.0 #1.0
   p_r: 0.0
   p_delta: 0.0
 state: []

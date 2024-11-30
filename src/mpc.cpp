@@ -67,6 +67,13 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     // Publishers
     pubSteering = nh_->advertise<as_msgs::CarCommands>(params->topics.out_steering, 1);
     pubComputTime = nh_->advertise<std_msgs::Float64>(params->topics.out_duration, 1);
+
+    Bf = 10.5507;
+    Br = 10.5507;
+    Cf = -1.2705;
+    Cr = -1.2705;
+    Df = 2208.0635;
+    Dr = 2563.599;
 }
 
 // Destructor
@@ -324,6 +331,17 @@ void MPC::createModelMatrices() {
     // Fill A matrix (x_dot = Ax + Bu)
     double vx = (car_state(3) > 5.0) ? car_state(3) : 5.0;
 
+    // Stiffness variable
+    double sa_f = atan(car_state(4) + lf_ * car_state(5) / vx) - car_state(6);
+    double sa_r = atan(car_state(4) - lr_ * car_state(5) / vx);
+    double sa_f_linear = (car_state(4) + lf_ * car_state(5) / vx) - car_state(6);
+    double sa_r_linear = (car_state(4) - lr_ * car_state(5) / vx);
+
+    Cf_ = Df*sin(Cf*atan(Bf*sa_f))/sa_f_linear;
+    Cr_ = Dr*sin(Cr*atan(Br*sa_r))/sa_r_linear;
+    ROS_WARN_STREAM("Cf_variable: " << Cf_ << ", Cr_variable: " << Cr_);
+    // Finishes here
+    
     // Define matrix A
     A << 0, 1, vx, 0, 0,
          0, (Cf_ + Cr_) / (m_ * vx), 0, ((lf_ * Cf_ - lr_ * Cr_) / (m_ * vx)) - vx, -Cf_ / m_,

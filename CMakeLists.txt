@@ -3,7 +3,8 @@ project(ltv_mpc)
 
 add_compile_options(-std=c++17)
 set(CMAKE_BUILD_TYPE "Release")
-set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")
+set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3 -std=c++17 -O3 -lm -lblas -llapack -mavx2 -march=native")
+# set(CMAKE_CXX_FLAGS "-std=c++17 -O3 -lm -lblas -llapack")
 
 find_package(catkin REQUIRED COMPONENTS
   roscpp
