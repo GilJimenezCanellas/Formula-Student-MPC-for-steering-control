@@ -4,14 +4,14 @@ Car:
   I: 188   # Inertial moment (180) (128)
   Lf: 0.708    # Distance from CoG to front axis (0.708) 
   Lr: 0.822    # Distance from CoG to rear axis (0.822) 
-  # Bf: 10.5507  # 10.8529
-  # Br: 10.5507  # 10.1507
-  # Cf: -1.2705   #-1.1705 
-  # Cr: -1.2705   #-1.1705 
-  # Df: 2208.0635 # 2785.4 
-  # Dr: 2563.599  # 3152.3 
-  Cf: -20000  #-2.958473880475001e+04 #-50000  # Front tire cornering stiffness
-  Cr: -20000  #-3.434838120150001e+04 #-50000  # Rear tire cornering stiffness
+  Bf: 10.5507  # 10.8529
+  Br: 10.5507  # 10.1507
+  Cf: -1.2705   #-1.1705 
+  Cr: -1.2705   #-1.1705 
+  Df: 2208.0635 # 2785.4 
+  Dr: 2563.599  # 3152.3 
+  # Cf: -20000  #-2.958473880475001e+04 #-50000  # Front tire cornering stiffness
+  # Cr: -20000  #-3.434838120150001e+04 #-50000  # Rear tire cornering stiffness
 
 MPC:
   n_horizon: 65

@@ -64,8 +64,10 @@ class MPC {
         kdt::KDTree<Point> planner_tree_;
 
         // Optimization matrices
-        MatrixXd A, C, Q, P, R, Q_, R_, S, T, H;
-        VectorXd B, D, x0, x_ref, q_diag, g;
+        vector<MatrixXd> A, C;
+        vector<VectorXd> D;
+        MatrixXd Q, P, R, Q_, R_, S, T, H, I;
+        VectorXd B, x0, x_ref, q_diag, g;
 
         // Solution matrix
         VectorXd delta_u_opt, pred_states;
@@ -74,6 +76,9 @@ class MPC {
         MatrixXd planner;
         VectorXd car_state;
 
+        // Velocity references
+        vector<double> vx;
+
         // Variables
         int n_states_, n_controls_, n_horizon_, n_planning_;
         double Ts_, disc_;
@@ -81,6 +86,9 @@ class MPC {
 
         // Car parameters
         double m_, Iz_, lf_, lr_, Cf_, Cr_;
+
+        // Variable stiffness
+        double Bf, Br, Cf, Cr, Df, Dr;
 
         // Weights
         int latency_;
@@ -101,16 +109,12 @@ class MPC {
         Params* params_;
         VisualizationTools rviz_;
 
-        // DEBUGGING
-        void appendSingleRowToCSV(const std::vector<double>& vec, const std::vector<double>& vec2);
+        // First iteration for initialization porpuses
+        bool firstIteration = true;
 
-        // Variable stiffness
-        double Bf;
-        double Br;
-        double Cf;
-        double Cr;
-        double Df;
-        double Dr;
+        // DEBUGGING
+        void appendSingleRowToCSV(const std::vector<double>& vec, std::string filename);
+        void appendSingleRowToCSV(const VectorXd& vec, std::string filename);
 
     public:
     

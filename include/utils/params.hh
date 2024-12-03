@@ -14,8 +14,12 @@ class Params {
             double I;
             double Lf;
             double Lr;
+            double Bf;
+            double Br;
             double Cf;
             double Cr;
+            double Df;
+            double Dr;
         } car;
 
         struct MPC {

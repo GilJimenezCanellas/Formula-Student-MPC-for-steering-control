@@ -7,8 +7,12 @@ Params::Params(ros::NodeHandle* nh) {
     nh->getParam("Car/I",  car.I);
     nh->getParam("Car/Lf", car.Lf);
     nh->getParam("Car/Lr", car.Lr);
+    nh->getParam("Car/Bf", car.Bf);
+    nh->getParam("Car/Br", car.Br);
     nh->getParam("Car/Cf", car.Cf);
     nh->getParam("Car/Cr", car.Cr);
+    nh->getParam("Car/Df", car.Df);
+    nh->getParam("Car/Dr", car.Dr);
 
     // MPC parameters
     nh->getParam("MPC/n_horizon",  mpc.n_horizon);

@@ -18,16 +18,23 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     Iz_ = params->car.I;
     lf_ = params->car.Lf;
     lr_ = params->car.Lr;
-    Cf_ = params->car.Cf;
-    Cr_ = params->car.Cr;
+    // Cf_ = params->car.Cf;
+    // Cr_ = params->car.Cr;
+
+    Bf = params->car.Bf;
+    Br = params->car.Br;
+    Cf = params->car.Cf;
+    Cr = params->car.Cr;
+    Df = params->car.Df;
+    Dr = params->car.Dr;
 
     // Initialize mpc matrices
     x0.resize(n_states_);
     x_ref.resize(n_states_*n_horizon_);
-    A.resize(n_states_, n_states_);
+    // A.resize(n_states_, n_states_);
     B.resize(n_states_);
-    C.resize(n_states_, n_states_);
-    D.resize(n_states_);
+    // C.resize(n_states_, n_states_);
+    // D.resize(n_states_);
     // Q.resize(n_states_, n_states_);
     P.resize(n_states_, n_states_);
     R.resize(n_controls_, n_controls_);
@@ -42,11 +49,25 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     pred_states.resize(n_horizon_*n_states_);
     planner_traj_frame.resize(n_horizon_+1);
 
+    A.resize(n_horizon_);
+    C.resize(n_horizon_);
+    D.resize(n_horizon_);
+
+    for (size_t i = 0; i < n_horizon_; ++i) {
+        A[i].resize(n_states_, n_states_);
+        C[i].resize(n_states_, n_states_);
+        D[i].resize(n_states_);
+    }
+
+    vx.resize(n_horizon_);
+
     S = MatrixXd::Zero(n_horizon_*n_states_, n_horizon_);
 
     // Planner and State matrices
     planner.resize(n_planning_, 9);
     car_state.resize(7);
+
+    I = MatrixXd::Identity(n_states_, n_states_);
 
     // Initialize weights
     latency_ = params->mpc.latency;
@@ -68,12 +89,7 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     pubSteering = nh_->advertise<as_msgs::CarCommands>(params->topics.out_steering, 1);
     pubComputTime = nh_->advertise<std_msgs::Float64>(params->topics.out_duration, 1);
 
-    Bf = 10.5507;
-    Br = 10.5507;
-    Cf = -1.2705;
-    Cr = -1.2705;
-    Df = 2208.0635;
-    Dr = 2563.599;
+    firstIteration = true;
 }
 
 // Destructor
@@ -232,10 +248,10 @@ void MPC::findReferences() {
     for (size_t i = 0; i <= n_horizon_; ++i) {
         double x = planner(selected_index[i], 0);
         double y = planner(selected_index[i], 1);
-        double vx = planner(selected_index[i], 4);
+        vx[i] = planner(selected_index[i], 4);
 
         // Calculate the heading based on predicted position
-        int go2idx = static_cast<int>(vx * Ts_ / disc_);
+        int go2idx = static_cast<int>(vx[i] * Ts_ / disc_);
         double x_ = planner(selected_index[i] + go2idx, 0);
         double y_ = planner(selected_index[i] + go2idx, 1);
 
@@ -249,8 +265,8 @@ void MPC::findReferences() {
         heading_track[i] = mu_;
 
         // Predicted next position
-        p[0] = x + vx * cos(mu_) * Ts_;
-        p[1] = y + vx * sin(mu_) * Ts_;
+        p[0] = x + vx[i] * cos(mu_) * Ts_;
+        p[1] = y + vx[i] * sin(mu_) * Ts_;
 
         // Find the closest trajectory point to the predicted position
         next_state = planner_tree_.nnSearch(p);
@@ -283,6 +299,8 @@ void MPC::findReferences() {
     }
     // Fill x_ref vector [x_ref1 x_ref2 ... x_refN]^T, without x_ref0 which is irrelevant
     x_ref = x_ref_aux.block(n_states_, 0, n_states_*n_horizon_, 1);
+
+    // appendSingleRowToCSV(x_ref, "x_ref");
 
     // Print the first 10 values of x_ref
     if (verbose_) {
@@ -321,54 +339,75 @@ void MPC::createModelMatrices() {
         xref_vec[i] = x_ref(i);
     }
 
-    // appendSingleRowToCSV(x0_vec, xref_vec);
+    // appendSingleRowToCSV(x0_vec, "x0");
 
     // Print the initial state vector x0
     if (verbose_) {
         std::cout << "Initial state vector x0: \n" << x0.transpose() << std::endl;
     }
 
-    // Fill A matrix (x_dot = Ax + Bu)
-    double vx = (car_state(3) > 5.0) ? car_state(3) : 5.0;
-
-    // Stiffness variable
-    double sa_f = atan(car_state(4) + lf_ * car_state(5) / vx) - car_state(6);
-    double sa_r = atan(car_state(4) - lr_ * car_state(5) / vx);
-    double sa_f_linear = (car_state(4) + lf_ * car_state(5) / vx) - car_state(6);
-    double sa_r_linear = (car_state(4) - lr_ * car_state(5) / vx);
-
-    Cf_ = Df*sin(Cf*atan(Bf*sa_f))/sa_f_linear;
-    Cr_ = Dr*sin(Cr*atan(Br*sa_r))/sa_r_linear;
-    ROS_WARN_STREAM("Cf_variable: " << Cf_ << ", Cr_variable: " << Cr_);
-    // Finishes here
-    
-    // Define matrix A
-    A << 0, 1, vx, 0, 0,
-         0, (Cf_ + Cr_) / (m_ * vx), 0, ((lf_ * Cf_ - lr_ * Cr_) / (m_ * vx)) - vx, -Cf_ / m_,
-         0, 0, 0, 1, 0,
-         0, (lf_ * Cf_ - lr_ * Cr_) / (Iz_ * vx), 0, (lf_ * lf_ * Cf_ + lr_ * lr_ * Cr_) / (Iz_ * vx), -lf_ * Cf_ / Iz_,
-         0, 0, 0, 0, 1;
-
     // Define vector b
     B << 0,
-         -Cf_ / m_,
-         0,
-         -lf_ * Cf_ / Iz_,
-         1;
+        -Cf_ / m_,
+        0,
+        -lf_ * Cf_ / Iz_,
+        1;
 
-    // // Discretize the system (for now using Euler's method)
-    // // Fill C and D matrices (x(k+1) = Cx(k) + Du(k))
-    // C = MatrixXd::Identity(n_states_, n_states_) + A * Ts_;
-    // D = B * Ts_;
+    vector<double> previous_vy(n_horizon_);
+    vector<double> previous_r(n_horizon_);
+    vector<double> previous_delta(n_horizon_);
 
-    MatrixXd A_discrete = (A * Ts_).exp(); // Matrix exponential of A * Ts_
+    previous_vy[0] = car_state(4);
+    previous_r[0] = car_state(5);
+    previous_delta[0] = car_state(6);
 
-    // Discrete-time system matrix C
-    C = A_discrete;
+    if (firstIteration) {
+        for (size_t i = 1; i < n_horizon_; ++i) {
+            previous_vy[i] = car_state(4);
+            previous_r[i] = car_state(5);
+            previous_delta[i] = car_state(6);
+        }
+        firstIteration = false;
+    } else {
+        for (size_t i = 1; i < n_horizon_; ++i) {
+            previous_vy[i] = pred_states(i*n_states_ + 1);
+            previous_r[i] = pred_states(i*n_states_ + 3);
+            previous_delta[i] = pred_states(i*n_states_ + 4);
+        }
+    }
 
-    // For D, you can approximate the integral with the following:
-    MatrixXd I = MatrixXd::Identity(n_states_, n_states_);
-    D = (A_discrete - I) * A.ldlt().solve(B);
+    // Contruct n_horizon_ A, B, C, D matrices
+    for (size_t i = 0; i < n_horizon_; ++i) {
+
+        // Stiffness variable
+        double sa_f = atan(car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6);
+        double sa_r = atan(car_state(4) - lr_ * car_state(5) / vx[i]);
+        double sa_f_linear = (car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6);
+        double sa_r_linear = (car_state(4) - lr_ * car_state(5) / vx[i]);
+
+        Cf_ = Df*sin(Cf*atan(Bf*sa_f))/sa_f_linear;
+        Cr_ = Dr*sin(Cr*atan(Br*sa_r))/sa_r_linear;
+        
+        // Define matrix A
+        A[i] << 0, 1, vx[i], 0, 0,
+                0, (Cf_ + Cr_) / (m_ * vx[i]), 0, ((lf_ * Cf_ - lr_ * Cr_) / (m_ * vx[i])) - vx[i], -Cf_ / m_,
+                0, 0, 0, 1, 0,
+                0, (lf_ * Cf_ - lr_ * Cr_) / (Iz_ * vx[i]), 0, (lf_ * lf_ * Cf_ + lr_ * lr_ * Cr_) / (Iz_ * vx[i]), -lf_ * Cf_ / Iz_,
+                0, 0, 0, 0, 1;
+
+        // // Discretize the system (for now using Euler's method)
+        // // Fill C and D matrices (x(k+1) = Cx(k) + Du(k))
+        // C = MatrixXd::Identity(n_states_, n_states_) + A * Ts_;
+        // D = B * Ts_;
+
+        MatrixXd A_discrete = (A[i] * Ts_).exp(); // Matrix exponential of A * Ts_
+
+        // Discrete-time system matrix C
+        C[i] = A_discrete;
+
+        // For D, you can approximate the integral with the following:
+        D[i] = (A_discrete - I) * A[i].ldlt().solve(B);
+    }
 
     // Print C and D matrices
     if (verbose_) {
@@ -385,7 +424,7 @@ void MPC::createModelMatrices() {
     vector<MatrixXd> C_powers(n_horizon_ + 1);
     C_powers[0] = MatrixXd::Identity(n_states_, n_states_);
     for (size_t i = 1; i <= n_horizon_; ++i) {
-        C_powers[i] = C_powers[i - 1] * C;
+        C_powers[i] = C_powers[i - 1] * C[i - 1];
     }
 
     for (size_t i = 0; i < n_horizon_; ++i) {
@@ -396,7 +435,7 @@ void MPC::createModelMatrices() {
 
     for (size_t i = 0; i < n_horizon_; ++i) {
         for (size_t j = 0; j <= i; ++j) {
-            S.block(n_states_ * i, j, n_states_, 1) = C_powers[i - j] * D;
+            S.block(n_states_ * i, j, n_states_, 1) = C_powers[i - j] * D[i - j];
         }
     }
 
@@ -473,6 +512,9 @@ void MPC::solve() {
 
     // Calculate predicted states
     pred_states = S * delta_u_opt + T * x0;
+
+    // appendSingleRowToCSV(delta_u_opt, "delta_u_opt");
+    // appendSingleRowToCSV(pred_states, "pred_states");
 
     if (verbose_) {
         std::cout << "First 10 values of pred_states: \n" << pred_states.block(0, 0, 10, 1).transpose() << std::endl;
@@ -648,35 +690,44 @@ double MPC::steeringSafety(const double &steering) {
     else return steering;
 }
 
-void MPC::appendSingleRowToCSV(const std::vector<double>& x0, const std::vector<double>& xref) {
+void MPC::appendSingleRowToCSV(const std::vector<double>& vector, std::string vectorname) {
 
-    std::string filename_x0 = "/home/gil/bcnemotorsport/src/ltv_mpc/test/data/x0.csv";
-    std::string filename_xref = "/home/gil/bcnemotorsport/src/ltv_mpc/test/data/xref.csv";
+    std::string filename = "/home/gil/bcnemotorsport/src/ltv_mpc/test/data/"+vectorname+".csv";
     
     // Open the CSV file in append mode
-    std::ofstream file_x0(filename_x0, std::ios::app);
-    std::ofstream file_xref(filename_xref, std::ios::app);
+    std::ofstream file(filename, std::ios::app);
 
-    if (!file_x0.is_open()) {
+    if (!file.is_open()) {
         std::cerr << "Error: Could not open x0.csv for writing" << std::endl;
-        return;
-    }
-    if (!file_xref.is_open()) {
-        std::cerr << "Error: Could not open xref.csv for writing" << std::endl;
         return;
     }
 
     // Write the 5x1 vector as a new row in the CSV
-    for (size_t i = 0; i < x0.size()-1; ++i) {
-        file_x0 << x0[i] << ",";
+    for (size_t i = 0; i < vector.size()-1; ++i) {
+        file << vector[i] << ",";
     }
-    file_x0 << x0[x0.size()-1] << "\n";
+    file << vector[vector.size()-1] << "\n";
 
-    for (size_t i = 0; i < xref.size()-1; ++i) {
-        file_xref << xref[i] << ",";
+    file.close();
+}
+
+void MPC::appendSingleRowToCSV(const VectorXd& vector, std::string vectorname) {
+
+    std::string filename = "/home/gil/bcnemotorsport/src/ltv_mpc/test/data/"+vectorname+".csv";
+    
+    // Open the CSV file in append mode
+    std::ofstream file(filename, std::ios::app);
+
+    if (!file.is_open()) {
+        std::cerr << "Error: Could not open x0.csv for writing" << std::endl;
+        return;
     }
-    file_xref << xref[xref.size()-1] << "\n";
 
-    file_x0.close();
-    file_xref.close();
+    // Write the 5x1 vector as a new row in the CSV
+    for (size_t i = 0; i < vector.size()-1; ++i) {
+        file << vector(i) << ",";
+    }
+    file << vector(vector.size()-1) << "\n";
+
+    file.close();
 }
