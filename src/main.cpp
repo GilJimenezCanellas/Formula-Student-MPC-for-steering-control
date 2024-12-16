@@ -60,6 +60,7 @@ int main(int argc, char** argv)
     // Subscribers
     Subscriber subState = nh.subscribe(params.topics.in_state, 1, &MPC::stateCallback, &mpc);
     Subscriber subPlanner = nh.subscribe(params.topics.in_planner, 1, &MPC::plannerCallback, &mpc);
+    Subscriber subVel = nh.subscribe(params.topics.in_velocity, 10, &MPC::velsCallback, &mpc);
     
     // Dynamic reconfigure
     dynamic_reconfigure::Server<ltv_mpc::dynamicConfig> server;

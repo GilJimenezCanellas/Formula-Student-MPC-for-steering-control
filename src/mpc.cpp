@@ -66,6 +66,7 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     // Planner and State matrices
     planner.resize(n_planning_, 9);
     car_state.resize(7);
+    pred_velocities.resize(n_planning_);
 
     I = MatrixXd::Identity(n_states_, n_states_);
 
@@ -158,11 +159,11 @@ void MPC::plannerCallback(const as_msgs::ObjectiveArrayCurv::ConstPtr& msg) {
 void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg) {
 
     // state = [ x, y, theta, vx, vy, w, delta ]
-    car_state << msg->odom.position.x, msg->odom.position.y, msg->odom.heading, 
+    car_state << msg->odom.position.x, msg->odom.position.y, msg->odom.heading, // + 0.0768749, 
                  msg->odom.velocity.x, msg->odom.velocity.y, msg->odom.velocity.w, 
                  msg->steering;
 
-    if (planner_recieved_ && dynamic_recieved_) { 
+    if (planner_recieved_ && dynamic_recieved_ && velsFlag_) { 
         
         auto total_tac = chrono::system_clock::now();
         auto tac = chrono::system_clock::now();
@@ -209,6 +210,20 @@ void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg) {
     }
 }
 
+void MPC::velsCallback(const as_msgs::CarVelocityArray::ConstPtr& msg) {
+
+    if (msg->velocities.size() < n_horizon_) { 
+        if (verbose_) ROS_WARN("MPC: Velocity profile too short!");
+        return;
+    }
+
+    // pred_velocities.resize(msg->velocities.size()-idx0);
+    for (size_t i = 0; i < msg->velocities.size(); i++) {
+        pred_velocities(i) = msg->velocities[i].x;
+    }
+    velsFlag_ = true; // we have received velocity data
+}
+
 /////////////////////////////////////////////////////////////////////////
 //-------------------------- MPC functions  ---------------------------//
 
@@ -217,6 +232,8 @@ void MPC::findReferences() {
 
     vector<double> selected_index(n_horizon_+1);
     vector<double> heading_track(n_horizon_+1);
+    vector<double> transformed_headings(n_horizon_+1);
+    vector<double> consec_heading_track(n_horizon_+1);
 
     Point p;
     p[0] = car_state(0);
@@ -225,9 +242,6 @@ void MPC::findReferences() {
     // Planner point closest to the car
     int next_state = planner_tree_.nnSearch(p);
     selected_index[0] = next_state;
-
-    // Initialize vectors to store the planner frame points
-    vector<double> heading_traj_frame(n_horizon_+1);
 
     // Precompute cos and sin of reference heading
     reference_x = planner(selected_index[0], 0);
@@ -248,7 +262,8 @@ void MPC::findReferences() {
     for (size_t i = 0; i <= n_horizon_; ++i) {
         double x = planner(selected_index[i], 0);
         double y = planner(selected_index[i], 1);
-        vx[i] = planner(selected_index[i], 4);
+        // vx[i] = planner(selected_index[i], 4);
+        vx[i] = pred_velocities(selected_index[i]);
 
         // Calculate the heading based on predicted position
         int go2idx = static_cast<int>(vx[i] * Ts_ / disc_);
@@ -282,18 +297,29 @@ void MPC::findReferences() {
 
         planner_traj_frame[i] = Vector2d(rotated_x, rotated_y);
 
+        // Calculate the heading of the trajectory, with two consecutive points
+        double consec_diff_x = planner(selected_index[i] + 1, 0) - planner(selected_index[i], 0);
+        double consec_diff_y = planner(selected_index[i] + 1, 1) - planner(selected_index[i], 1);
+        double consec_mu = calcHeading(consec_diff_x, consec_diff_y);
+
+        consec_mu = (i == 0) ? continuous(consec_mu, car_state(2)) : continuous(consec_mu, consec_heading_track[i - 1]);
+
+        consec_heading_track[i] = consec_mu;
+
         // Update heading to trajectory frame
-        heading_traj_frame[i] = heading_track[i] - reference_heading;
-        heading_traj_frame[i] = (i == 0) ? continuous(heading_traj_frame[i], 0.0) : 
-                        continuous(heading_traj_frame[i], heading_traj_frame[i-1]);
+        transformed_headings[i] = consec_heading_track[i] - reference_heading;
+        transformed_headings[i] = (i == 0) ? continuous(transformed_headings[i], reference_heading) : 
+                        continuous(transformed_headings[i], transformed_headings[i-1]);
 
         // Fill the x_ref matrix
         MatrixXd ref_matrix(n_states_, 1);
         ref_matrix << planner_traj_frame[i](1),
                       0,
-                      heading_track[i],
+                      transformed_headings[i],
                       planner(selected_index[i], 8),
                       0;
+
+        // vx[i] = pred_velocities(selected_index[i]);
         
         x_ref_aux.block(i * n_states_, 0, n_states_, 1) = ref_matrix;
     }
@@ -376,18 +402,25 @@ void MPC::createModelMatrices() {
         }
     }
 
+    double sa_f;
+    double sa_r;
+    double sa_f_linear;
+    double sa_r_linear;
+
     // Contruct n_horizon_ A, B, C, D matrices
     for (size_t i = 0; i < n_horizon_; ++i) {
 
-        // Stiffness variable
-        double sa_f = atan(car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6);
-        double sa_r = atan(car_state(4) - lr_ * car_state(5) / vx[i]);
-        double sa_f_linear = (car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6);
-        double sa_r_linear = (car_state(4) - lr_ * car_state(5) / vx[i]);
+        vx[i] = car_state(3);
 
-        Cf_ = Df*sin(Cf*atan(Bf*sa_f))/sa_f_linear;
-        Cr_ = Dr*sin(Cr*atan(Br*sa_r))/sa_r_linear;
-        
+        // Stiffness variable
+        sa_f = atan(car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6);
+        sa_r = atan(car_state(4) - lr_ * car_state(5) / vx[i]);
+        // sa_f_linear = (car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6);
+        // sa_r_linear = (car_state(4) - lr_ * car_state(5) / vx[i]);
+
+        Cf_ = Df*sin(Cf*atan(Bf*sa_f))/sa_f;
+        Cr_ = Dr*sin(Cr*atan(Br*sa_r))/sa_r;
+
         // Define matrix A
         A[i] << 0, 1, vx[i], 0, 0,
                 0, (Cf_ + Cr_) / (m_ * vx[i]), 0, ((lf_ * Cf_ - lr_ * Cr_) / (m_ * vx[i])) - vx[i], -Cf_ / m_,

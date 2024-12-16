@@ -50,6 +50,7 @@ class Params {
             string in_state;
             string in_planner;
             string in_planner_full;
+            string in_velocity;
             string out_steering;
             string out_duration;
 

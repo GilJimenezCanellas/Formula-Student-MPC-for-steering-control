@@ -59,6 +59,7 @@ class MPC {
         // Flags
         bool planner_recieved_ = false;
         bool dynamic_recieved_ = false;
+        bool velsFlag_ = false;
 
         // KDTree for the trajectory
         kdt::KDTree<Point> planner_tree_;
@@ -78,6 +79,7 @@ class MPC {
 
         // Velocity references
         vector<double> vx;
+        VectorXd pred_velocities; 
 
         // Variables
         int n_states_, n_controls_, n_horizon_, n_planning_;
@@ -123,6 +125,7 @@ class MPC {
 
         void plannerCallback(const as_msgs::ObjectiveArrayCurv::ConstPtr& msg);
         void stateCallback(const as_msgs::CarState::ConstPtr& msg);
+        void velsCallback(const as_msgs::CarVelocityArray::ConstPtr& msg);
         void reconfigure(ltv_mpc::dynamicConfig& config);
 
 };
