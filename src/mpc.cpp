@@ -90,6 +90,11 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     pubSteering = nh_->advertise<as_msgs::CarCommands>(params->topics.out_steering, 1);
     pubComputTime = nh_->advertise<std_msgs::Float64>(params->topics.out_duration, 1);
 
+    // Debug
+    pubLateralError = nh_->advertise<std_msgs::Float64>(params->topics.debug.out_lateral_error, 1);
+    pubHeadingError = nh_->advertise<std_msgs::Float64>(params->topics.debug.out_heading_error, 1);
+    pubYawRateRef = nh_->advertise<std_msgs::Float64>(params->topics.debug.out_yaw_rate_ref, 1);
+
     firstIteration = true;
 }
 
@@ -318,15 +323,11 @@ void MPC::findReferences() {
                       transformed_headings[i],
                       planner(selected_index[i], 8),
                       0;
-
-        // vx[i] = pred_velocities(selected_index[i]);
         
         x_ref_aux.block(i * n_states_, 0, n_states_, 1) = ref_matrix;
     }
     // Fill x_ref vector [x_ref1 x_ref2 ... x_refN]^T, without x_ref0 which is irrelevant
     x_ref = x_ref_aux.block(n_states_, 0, n_states_*n_horizon_, 1);
-
-    // appendSingleRowToCSV(x_ref, "x_ref");
 
     // Print the first 10 values of x_ref
     if (verbose_) {
@@ -357,15 +358,6 @@ void MPC::createModelMatrices() {
     x0(2) = heading_rotated; // heading respect the reference frame
     x0(3) = car_state(5); // yaw rate
     x0(4) = car_state(6); // Steering
-
-    // Debugging
-    vector<double> x0_vec = {rotated_y, car_state(4), heading_rotated, car_state(5), car_state(6)};
-    vector<double> xref_vec(n_horizon_ * n_states_);
-    for (size_t i = 0; i < n_horizon_*n_states_; ++i) {
-        xref_vec[i] = x_ref(i);
-    }
-
-    // appendSingleRowToCSV(x0_vec, "x0");
 
     // Print the initial state vector x0
     if (verbose_) {
@@ -564,6 +556,19 @@ void MPC::publish() {
     std_msgs::Float64 time_msg;
     time_msg.data = comput_time_.count() * 1000.0; // Convert to milliseconds
     pubComputTime.publish(time_msg);
+
+    // Debug
+    std_msgs::Float64 lateral_dist_msg;
+    lateral_dist_msg.data = pred_states(0);
+    pubLateralError.publish(lateral_dist_msg);
+
+    std_msgs::Float64 heading_error_msg;
+    heading_error_msg.data = pred_states(2);
+    pubHeadingError.publish(heading_error_msg);
+
+    std_msgs::Float64 yaw_rate_ref_msg;
+    yaw_rate_ref_msg.data = pred_states(3);
+    pubYawRateRef.publish(yaw_rate_ref_msg);
 }
 
 // Create the variables to visualize the solution

@@ -47,4 +47,8 @@ Topics:
     PredictedPath:      /vis/predictedPath/path
     PredictedHeading:   /vis/predictedPath/heading
     ActualPath:         /vis/actualPlanner/path
+  Debug:
+    OutLateralError: /AS/C/mpc/debug/lateralError
+    OutHeadingError: /AS/C/mpc/debug/headingError
+    OutYawRateRef: /AS/C/mpc/debug/yawRateRef
   

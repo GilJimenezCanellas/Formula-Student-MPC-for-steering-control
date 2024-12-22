@@ -47,4 +47,9 @@ Params::Params(ros::NodeHandle* nh) {
     nh->param<string>("Topics/Vis/PredictedPath",       topics.predictedPath,       "/AS/C/mpc/vis/predicted/path");
     nh->param<string>("Topics/Vis/PredictedHeading",    topics.predictedHeading,    "/AS/C/mpc/vis/predicted/heading");
     nh->param<string>("Topics/Vis/ActualPath",          topics.actualPath,          "/AS/C/mpc/vis/actual/path");
+
+    // Debug topics
+    nh->param<string>("Topics/Debug/OutLateralError",   topics.debug.out_lateral_error,  "/AS/C/mpc/debug/lateralError");
+    nh->param<string>("Topics/Debug/OutHeadingError",   topics.debug.out_heading_error,  "/AS/C/mpc/debug/headingError");
+    nh->param<string>("Topics/Debug/OutYawRateRef",     topics.debug.out_yaw_rate_ref,   "/AS/C/mpc/debug/yawRateRef");
 }

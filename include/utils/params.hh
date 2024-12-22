@@ -23,11 +23,11 @@ class Params {
         } car;
 
         struct MPC {
-            int n_horizon = 65;
+            int n_horizon = 100;
             int n_planning = 2000;
             int n_states = 5;
             int n_controls = 1;
-            double Ts = 0.025;
+            double Ts = 0.01;
             double disc = 0.025;
             bool verbose = false;
             
@@ -59,5 +59,12 @@ class Params {
             string predictedPath;
             string predictedHeading;
             string actualPath;
+
+            // Debug topics
+            struct Debug {
+                string out_lateral_error;
+                string out_heading_error;
+                string out_yaw_rate_ref;
+            } debug;
         } topics;
 };

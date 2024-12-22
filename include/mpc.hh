@@ -106,6 +106,9 @@ class MPC {
         // Publishers
         Publisher pubSteering, pubComputTime;
 
+        // Debug publishers
+        Publisher pubLateralError, pubHeadingError, pubYawRateRef;
+
         // Node Handler, Params and Visualization Tools
         ros::NodeHandle* nh_;
         Params* params_;
