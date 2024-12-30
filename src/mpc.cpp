@@ -84,6 +84,13 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     p_r_     = params->mpc.p_r;
     p_delta_ = params->mpc.p_delta;
 
+    // Weights for the start of the run
+    q_lat_init_        = params->mpc.q_lat_init;
+    q_phi_init_        = params->mpc.q_phi_init;
+    q_delta_init_      = params->mpc.q_delta_init;
+    r_delta_init_      = params->mpc.r_delta_init;
+    vx_to_finish_init_ = params->mpc.vx_to_finish_init;
+
     createWeights();
 
     // Publishers
@@ -106,6 +113,8 @@ MPC::~MPC() {}
 
 // Dynamic recongifure
 void MPC::reconfigure(ltv_mpc::dynamicConfig& config) {
+
+    ROS_WARN("LTV MPC::RECONFIGURE");
 
     try {
         if(verbose_) ROS_WARN("LTV MPC::RECONFIGURE");
@@ -169,6 +178,11 @@ void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg) {
                  msg->steering;
 
     if (planner_recieved_ && dynamic_recieved_ && velsFlag_) { 
+
+        if (init_state_ && car_state(3) > vx_to_finish_init_) {
+            init_state_ = false;
+            createWeights();
+        }
         
         auto total_tac = chrono::system_clock::now();
         auto tac = chrono::system_clock::now();
@@ -396,13 +410,11 @@ void MPC::createModelMatrices() {
 
     double sa_f;
     double sa_r;
-    double sa_f_linear;
-    double sa_r_linear;
 
     // Contruct n_horizon_ A, B, C, D matrices
     for (size_t i = 0; i < n_horizon_; ++i) {
 
-        vx[i] = car_state(3);
+        vx[i] = (car_state(3) < 4.0) ? 4.0 : vx[i];
 
         // Stiffness variable
         sa_f = atan(car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6);
@@ -618,14 +630,6 @@ void MPC::visualize() {
 
 void MPC::createWeights() {
 
-    // // Create matrix Q
-    // Q = MatrixXd::Zero(n_states_, n_states_);
-    // Q(0, 0) = q_lat_;
-    // Q(1, 1) = q_vy_;
-    // Q(2, 2) = q_phi_;
-    // Q(3, 3) = q_r_;
-    // Q(4, 4) = q_delta_;
-
     // Create matrix P
     P = MatrixXd::Zero(n_states_, n_states_);
     P(0, 0) = p_lat_;
@@ -636,29 +640,20 @@ void MPC::createWeights() {
 
     // Create matrix R
     R = MatrixXd::Zero(n_controls_, n_controls_);
-    R(0, 0) = r_delta_;
-
-    // Create matrix Q_
-    // Q_ = MatrixXd::Zero(n_horizon_*n_states_, n_horizon_*n_states_);
-    // for (size_t i = 0; i < n_horizon_-1; ++i) {
-    //     Q_.block(i*n_states_, i*n_states_, n_states_, n_states_) = Q;
-    // }
-    // Q_.block((n_horizon_-1)*n_states_, (n_horizon_-1)*n_states_, n_states_, n_states_) = P;
-
-    // q_diag = Q_.diagonal();
+    if (init_state_) R(0, 0) = r_delta_init_;
+    else R(0, 0) = r_delta_;
 
     VectorXd diag_values(n_states_);
-    diag_values << q_lat_, q_vy_, q_phi_, q_r_, q_delta_;
+    if (init_state_) {
+        diag_values << q_lat_init_, q_vy_, q_phi_init_, q_r_, q_delta_init_;
+    } else {
+        diag_values << q_lat_, q_vy_, q_phi_, q_r_, q_delta_;   
+    }
 
     q_diag.resize(n_states_ * n_horizon_);
     for (size_t i = 0; i < n_horizon_; ++i) {
         q_diag.segment(i * n_states_, n_states_) = diag_values;
     }
-
-    // // Print the first 20x20 values of Q_
-    // if (verbose_) {
-    //     std::cout << "First 20x20 values of Q_: \n" << Q_.block(0, 0, 20, 20) << std::endl;
-    // }
 
     // Create matrix R_
     R_ = MatrixXd::Zero(n_horizon_*n_controls_, n_horizon_*n_controls_);

@@ -60,6 +60,7 @@ class MPC {
         bool planner_recieved_ = false;
         bool dynamic_recieved_ = false;
         bool velsFlag_ = false;
+        bool init_state_ = true; // at the begining we use different initialization weights
 
         // KDTree for the trajectory
         kdt::KDTree<Point> planner_tree_;
@@ -95,6 +96,7 @@ class MPC {
         // Weights
         int latency_;
         double q_lat_, q_vy_, q_phi_, q_r_, q_delta_, r_delta_, p_lat_, p_vy_, p_phi_, p_r_, p_delta_;
+        double q_lat_init_, q_phi_init_, q_delta_init_, r_delta_init_, vx_to_finish_init_;
 
         // References auxiliar variables
         vector<Vector2d> planner_traj_frame;

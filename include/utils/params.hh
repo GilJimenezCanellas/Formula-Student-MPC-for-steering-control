@@ -44,6 +44,11 @@ class Params {
             double p_phi;
             double p_r;
             double p_delta;
+            double q_lat_init;
+            double q_phi_init;
+            double q_delta_init;
+            double r_delta_init;
+            double vx_to_finish_init;
         } mpc;
         
         struct Topics {
