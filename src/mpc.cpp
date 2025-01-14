@@ -32,7 +32,7 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     x0.resize(n_states_);
     x_ref.resize(n_states_*n_horizon_);
     // A.resize(n_states_, n_states_);
-    B.resize(n_states_);
+    // B.resize(n_states_);
     // C.resize(n_states_, n_states_);
     // D.resize(n_states_);
     // Q.resize(n_states_, n_states_);
@@ -50,11 +50,13 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     planner_traj_frame.resize(n_horizon_+1);
 
     A.resize(n_horizon_);
+    B.resize(n_horizon_);
     C.resize(n_horizon_);
     D.resize(n_horizon_);
 
     for (size_t i = 0; i < n_horizon_; ++i) {
         A[i].resize(n_states_, n_states_);
+        B[i].resize(n_states_);
         C[i].resize(n_states_, n_states_);
         D[i].resize(n_states_);
     }
@@ -378,13 +380,6 @@ void MPC::createModelMatrices() {
         std::cout << "Initial state vector x0: \n" << x0.transpose() << std::endl;
     }
 
-    // Define vector b
-    B << 0,
-        -Cf_ / m_,
-        0,
-        -lf_ * Cf_ / Iz_,
-        1;
-
     vector<double> previous_vy(n_horizon_);
     vector<double> previous_r(n_horizon_);
     vector<double> previous_delta(n_horizon_);
@@ -431,6 +426,13 @@ void MPC::createModelMatrices() {
                 0, 0, 0, 1, 0,
                 0, (lf_ * Cf_ - lr_ * Cr_) / (Iz_ * vx[i]), 0, (lf_ * lf_ * Cf_ + lr_ * lr_ * Cr_) / (Iz_ * vx[i]), -lf_ * Cf_ / Iz_,
                 0, 0, 0, 0, 1;
+        
+        // Define vector b
+        B[i] << 0,
+                -Cf_ / m_,
+                0,
+                -lf_ * Cf_ / Iz_,
+                1;
 
         // // Discretize the system (for now using Euler's method)
         // // Fill C and D matrices (x(k+1) = Cx(k) + Du(k))
@@ -443,7 +445,7 @@ void MPC::createModelMatrices() {
         C[i] = A_discrete;
 
         // For D, you can approximate the integral with the following:
-        D[i] = (A_discrete - I) * A[i].ldlt().solve(B);
+        D[i] = (A_discrete - I) * A[i].ldlt().solve(B[i]);
     }
 
     // Print C and D matrices

@@ -67,9 +67,9 @@ class MPC {
 
         // Optimization matrices
         vector<MatrixXd> A, C;
-        vector<VectorXd> D;
+        vector<VectorXd> B, D;
         MatrixXd Q, P, R, Q_, R_, S, T, H, I;
-        VectorXd B, x0, x_ref, q_diag, g;
+        VectorXd x0, x_ref, q_diag, g;
 
         // Solution matrix
         VectorXd delta_u_opt, pred_states;
