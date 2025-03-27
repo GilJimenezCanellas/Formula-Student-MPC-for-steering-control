@@ -179,11 +179,16 @@ void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg) {
                  msg->odom.velocity.x, msg->odom.velocity.y, msg->odom.velocity.w, 
                  msg->steering;
 
-    if (planner_recieved_ && dynamic_recieved_ && velsFlag_) { 
+    if (planner_recieved_ && dynamic_recieved_ && vels_flag_) { 
 
         if (init_state_ && car_state(3) > vx_to_finish_init_) {
             init_state_ = false;
             createWeights();
+            cout << "New weights: " << endl;
+            cout << "q_lat: " << q_lat_ << endl;
+            cout << "q_phi: " << q_phi_ << endl;
+            cout << "q_r: " << q_r_ << endl;
+            cout << "r_delta: " << r_delta_ << endl;
         }
         
         auto total_tac = chrono::system_clock::now();
@@ -242,7 +247,7 @@ void MPC::velsCallback(const as_msgs::CarVelocityArray::ConstPtr& msg) {
     for (size_t i = 0; i < msg->velocities.size(); i++) {
         pred_velocities(i) = msg->velocities[i].x;
     }
-    velsFlag_ = true; // we have received velocity data
+    vels_flag_ = true; // we have received velocity data
 }
 
 /////////////////////////////////////////////////////////////////////////

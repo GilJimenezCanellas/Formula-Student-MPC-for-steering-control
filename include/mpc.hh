@@ -59,7 +59,7 @@ class MPC {
         // Flags
         bool planner_recieved_ = false;
         bool dynamic_recieved_ = false;
-        bool velsFlag_ = false;
+        bool vels_flag_ = false;
         bool init_state_ = true; // at the begining we use different initialization weights
 
         // KDTree for the trajectory
