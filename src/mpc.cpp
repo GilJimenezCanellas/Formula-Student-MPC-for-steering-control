@@ -385,58 +385,65 @@ void MPC::createModelMatrices() {
         std::cout << "Initial state vector x0: \n" << x0.transpose() << std::endl;
     }
 
-    vector<double> previous_vy(n_horizon_);
-    vector<double> previous_r(n_horizon_);
-    vector<double> previous_delta(n_horizon_);
+    vector<double> prev_vy(n_horizon_);
+    vector<double> prev_phi(n_horizon_);
+    vector<double> prev_r(n_horizon_);
+    vector<double> prev_delta(n_horizon_);
 
-    previous_vy[0] = car_state(4);
-    previous_r[0] = car_state(5);
-    previous_delta[0] = car_state(6);
+    prev_vy[0] = car_state(4);
+    prev_phi[0] = heading_rotated;
+    prev_r[0] = car_state(5);
+    prev_delta[0] = car_state(6);
 
     if (firstIteration) {
         for (size_t i = 1; i < n_horizon_; ++i) {
-            previous_vy[i] = car_state(4);
-            previous_r[i] = car_state(5);
-            previous_delta[i] = car_state(6);
+            prev_vy[i] = car_state(4);
+            prev_phi[i] = heading_rotated;
+            prev_r[i] = car_state(5);
+            prev_delta[i] = car_state(6);
         }
         firstIteration = false;
     } else {
-        for (size_t i = 1; i < n_horizon_; ++i) {
-            previous_vy[i] = pred_states(i*n_states_ + 1);
-            previous_r[i] = pred_states(i*n_states_ + 3);
-            previous_delta[i] = pred_states(i*n_states_ + 4);
+        for (size_t i = 1; i < n_horizon_-1; ++i) {
+            prev_vy[i] = pred_states((i+1)*n_states_ + 1);
+            prev_phi[i] = pred_states((i+1)*n_states_ + 2);
+            prev_r[i] = pred_states((i+1)*n_states_ + 3);
+            prev_delta[i] = pred_states((i+1)*n_states_ + 4);
         }
+        prev_vy[n_horizon_-1] = pred_states((n_horizon_-1)*n_states_ + 1);
+        prev_phi[n_horizon_-1] = pred_states((n_horizon_-1)*n_states_ + 2);
+        prev_r[n_horizon_-1] = pred_states((n_horizon_-1)*n_states_ + 3);
+        prev_delta[n_horizon_-1] = pred_states((n_horizon_-1)*n_states_ + 4);
     }
 
-    double sa_f;
-    double sa_r;
+    double sa_f, sa_r, sa_f_linear, sa_r_linear;
 
     // Contruct n_horizon_ A, B, C, D matrices
     for (size_t i = 0; i < n_horizon_; ++i) {
 
-        vx[i] = (car_state(3) < 4.0) ? 4.0 : vx[i];
+        vx[i] = (vx[i] < 4.0) ? 4.0 : vx[i];
 
         // Stiffness variable
-        sa_f = atan(car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6);
+        sa_f = atan(car_state(4) + lf_ * car_state(5) / vx[i]) - prev_delta[i]; //car_state(6);
         sa_r = atan(car_state(4) - lr_ * car_state(5) / vx[i]);
-        // sa_f_linear = (car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6);
-        // sa_r_linear = (car_state(4) - lr_ * car_state(5) / vx[i]);
+        sa_f_linear = (car_state(4) + lf_ * car_state(5) / vx[i]) - prev_delta[i]; //car_state(6);
+        sa_r_linear = (car_state(4) - lr_ * car_state(5) / vx[i]);
 
         Cf_ = Df*sin(Cf*atan(Bf*sa_f))/sa_f;
         Cr_ = Dr*sin(Cr*atan(Br*sa_r))/sa_r;
 
         // Define matrix A
-        A[i] << 0, 1, vx[i], 0, 0,
-                0, (Cf_ + Cr_) / (m_ * vx[i]), 0, ((lf_ * Cf_ - lr_ * Cr_) / (m_ * vx[i])) - vx[i], -Cf_ / m_,
+        A[i] << 0, cos(prev_phi[i]), vx[i]*sin(prev_phi[i])/prev_phi[i], 0, 0,
+                0, (Cf_*cos(prev_delta[i]) + Cr_) / (m_ * vx[i]), 0, ((lf_ * Cf_*cos(prev_delta[i]) - lr_ * Cr_) / (m_ * vx[i])) - vx[i], -Cf_*cos(prev_delta[i]) / m_,
                 0, 0, 0, 1, 0,
-                0, (lf_ * Cf_ - lr_ * Cr_) / (Iz_ * vx[i]), 0, (lf_ * lf_ * Cf_ + lr_ * lr_ * Cr_) / (Iz_ * vx[i]), -lf_ * Cf_ / Iz_,
+                0, (lf_ * Cf_*cos(prev_delta[i]) - lr_ * Cr_) / (Iz_ * vx[i]), 0, (lf_ * lf_ * Cf_*cos(prev_delta[i]) + lr_ * lr_ * Cr_) / (Iz_ * vx[i]), -lf_ * Cf_*cos(prev_delta[i]) / Iz_,
                 0, 0, 0, 0, 1;
         
         // Define vector b
         B[i] << 0,
-                -Cf_ / m_,
+                -Cf_*cos(prev_delta[i]) / m_,
                 0,
-                -lf_ * Cf_ / Iz_,
+                -lf_ * Cf_*cos(prev_delta[i]) / Iz_,
                 1;
 
         // // Discretize the system (for now using Euler's method)
