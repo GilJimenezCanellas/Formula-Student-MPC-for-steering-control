@@ -16,6 +16,7 @@
 #include <time.h>
 #include <numeric>
 #include <fstream>
+#include <cmath>
 
 #define EIGEN_DONT_PARALLELIZE
 #include <Eigen/Dense>
@@ -78,8 +79,8 @@ class MPC {
         MatrixXd planner;
         VectorXd car_state;
 
-        // Velocity references
-        vector<double> vx;
+        // Velocity and heading references
+        vector<double> vx, transformed_headings;
         VectorXd pred_velocities; 
 
         // Variables

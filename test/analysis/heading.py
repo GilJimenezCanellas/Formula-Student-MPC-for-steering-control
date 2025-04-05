@@ -5,6 +5,8 @@ import matplotlib.pyplot as plt
 # Load the CSV files
 x_ref = pd.read_csv('../data/x_ref.csv', header=None).values  # Reference states
 pred_states = pd.read_csv('../data/pred_states.csv', header=None).values  # Predicted states
+x0 = pd.read_csv('../data/x0.csv', header=None).values  # Initial state
+delta_u_opt = pd.read_csv('../data/delta_u_opt.csv', header=None).values  # Optimal control input
 
 # Ensure row 1000 exists in both matrices
 rows, cols = x_ref.shape
@@ -27,14 +29,23 @@ pred_states_row_reshaped = pred_states_row.reshape((time_steps, num_states))
 y_ref = x_ref_row_reshaped[:, 0]  # State y
 y_pred = pred_states_row_reshaped[:, 0]
 
+vy_ref = x_ref_row_reshaped[:, 1]  # State vy
+vy_pred = pred_states_row_reshaped[:, 1]
+
 phi_ref = x_ref_row_reshaped[:, 2]  # State phi
 phi_pred = pred_states_row_reshaped[:, 2]
+
+r_ref = x_ref_row_reshaped[:, 3]  # State yawrate
+r_pred = pred_states_row_reshaped[:, 3]
+
+delta_ref = x_ref_row_reshaped[:, 4]  # State delta
+delta_pred = pred_states_row_reshaped[:, 4]
 
 # Create subplots for y and phi
 plt.figure(figsize=(12, 8))
 
 # Subplot for y
-plt.subplot(2, 1, 1)
+plt.subplot(5, 1, 1)
 plt.plot(y_ref, label='Reference y')
 plt.plot(y_pred, '--', label='Predicted y')
 plt.title('Comparison of State y: Reference vs Predicted')
@@ -43,13 +54,41 @@ plt.ylabel('y Value')
 plt.legend()
 plt.grid()
 
+# Subplot for vy
+plt.subplot(5, 1, 2)
+plt.plot(vy_pred, '--', label='Predicted vy')
+plt.title('State vy Predicted')
+plt.xlabel('Time Steps')
+plt.ylabel('vy Value')
+plt.legend()
+plt.grid()
+
 # Subplot for phi
-plt.subplot(2, 1, 2)
+plt.subplot(5, 1, 3)
 plt.plot(phi_ref, label='Reference phi')
 plt.plot(phi_pred, '--', label='Predicted phi')
 plt.title('Comparison of State phi: Reference vs Predicted')
 plt.xlabel('Time Steps')
 plt.ylabel('phi Value')
+plt.legend()
+plt.grid()
+
+# Subplot for phi
+plt.subplot(5, 1, 4)
+plt.plot(r_ref, label='Reference r')
+plt.plot(r_pred, '--', label='Predicted r')
+plt.title('Comparison of State r: Reference vs Predicted')
+plt.xlabel('Time Steps')
+plt.ylabel('r Value')
+plt.legend()
+plt.grid()
+
+# Subplot for phi
+plt.subplot(5, 1, 5)
+plt.plot(delta_pred, '--', label='Predicted r')
+plt.title('State delta Predicted')
+plt.xlabel('Time Steps')
+plt.ylabel('r Value')
 plt.legend()
 plt.grid()
 

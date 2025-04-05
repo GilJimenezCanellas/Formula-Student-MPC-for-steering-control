@@ -48,6 +48,7 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     delta_u_opt.resize(n_horizon_*n_controls_);
     pred_states.resize(n_horizon_*n_states_);
     planner_traj_frame.resize(n_horizon_+1);
+    transformed_headings.resize(n_horizon_+1);
 
     A.resize(n_horizon_);
     B.resize(n_horizon_);
@@ -184,11 +185,6 @@ void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg) {
         if (init_state_ && car_state(3) > vx_to_finish_init_) {
             init_state_ = false;
             createWeights();
-            cout << "New weights: " << endl;
-            cout << "q_lat: " << q_lat_ << endl;
-            cout << "q_phi: " << q_phi_ << endl;
-            cout << "q_r: " << q_r_ << endl;
-            cout << "r_delta: " << r_delta_ << endl;
         }
         
         auto total_tac = chrono::system_clock::now();
@@ -258,7 +254,6 @@ void MPC::findReferences() {
 
     vector<double> selected_index(n_horizon_+1);
     vector<double> heading_track(n_horizon_+1);
-    vector<double> transformed_headings(n_horizon_+1);
     vector<double> consec_heading_track(n_horizon_+1);
 
     Point p;
@@ -350,6 +345,8 @@ void MPC::findReferences() {
     // Fill x_ref vector [x_ref1 x_ref2 ... x_refN]^T, without x_ref0 which is irrelevant
     x_ref = x_ref_aux.block(n_states_, 0, n_states_*n_horizon_, 1);
 
+    appendSingleRowToCSV(x_ref, "x_ref");
+
     // Print the first 10 values of x_ref
     if (verbose_) {
         std::cout << "First 10 values of x_ref: \n" << x_ref.block(0, 0, 10, 1).transpose() << std::endl;
@@ -359,7 +356,7 @@ void MPC::findReferences() {
 // This function has four main things to do
 // 1 - Fill x0 vector (y, vy, phi, r, delta)
 // 2 - Creates A and B based on car parameters (x_dot = Ax + Bu)
-// 3 - Discretize the system to create C and D using ...
+// 3 - Discretize the system to create C and D using Exponential matrix method
 // 4 - Build S and T matrices to get rid of state variables
 // 5 - Finally build H and g matrices to solve the optimization problem
 void MPC::createModelMatrices() {
@@ -379,6 +376,8 @@ void MPC::createModelMatrices() {
     x0(2) = heading_rotated; // heading respect the reference frame
     x0(3) = car_state(5); // yaw rate
     x0(4) = car_state(6); // Steering
+
+    appendSingleRowToCSV(x0, "x0");
 
     // Print the initial state vector x0
     if (verbose_) {
@@ -400,7 +399,7 @@ void MPC::createModelMatrices() {
             prev_vy[i] = car_state(4);
             prev_phi[i] = heading_rotated;
             prev_r[i] = car_state(5);
-            prev_delta[i] = car_state(6);
+            prev_delta[i] = min(max(car_state(6), -25.0*M_PI/180.0), 25.0*M_PI/180.0);
         }
         firstIteration = false;
     } else {
@@ -408,12 +407,12 @@ void MPC::createModelMatrices() {
             prev_vy[i] = pred_states((i+1)*n_states_ + 1);
             prev_phi[i] = pred_states((i+1)*n_states_ + 2);
             prev_r[i] = pred_states((i+1)*n_states_ + 3);
-            prev_delta[i] = pred_states((i+1)*n_states_ + 4);
+            prev_delta[i] = min(max(pred_states((i+1)*n_states_ + 4), -25.0*M_PI/180.0), 25.0*M_PI/180.0);
         }
         prev_vy[n_horizon_-1] = pred_states((n_horizon_-1)*n_states_ + 1);
         prev_phi[n_horizon_-1] = pred_states((n_horizon_-1)*n_states_ + 2);
         prev_r[n_horizon_-1] = pred_states((n_horizon_-1)*n_states_ + 3);
-        prev_delta[n_horizon_-1] = pred_states((n_horizon_-1)*n_states_ + 4);
+        prev_delta[n_horizon_-1] = min(max(pred_states((n_horizon_-1)*n_states_ + 4), -25.0*M_PI/180.0), 25.0*M_PI/180.0);
     }
 
     double sa_f, sa_r, sa_f_linear, sa_r_linear;
@@ -421,19 +420,36 @@ void MPC::createModelMatrices() {
     // Contruct n_horizon_ A, B, C, D matrices
     for (size_t i = 0; i < n_horizon_; ++i) {
 
-        vx[i] = (vx[i] < 4.0) ? 4.0 : vx[i];
+        vx[i] = max(2.0, vx[i]);
+        // vx[i] = max(car_state(3), 2.0);
 
         // Stiffness variable
-        sa_f = atan(car_state(4) + lf_ * car_state(5) / vx[i]) - prev_delta[i]; //car_state(6);
+        sa_f = atan(car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6); //prev_delta[i];
         sa_r = atan(car_state(4) - lr_ * car_state(5) / vx[i]);
-        sa_f_linear = (car_state(4) + lf_ * car_state(5) / vx[i]) - prev_delta[i]; //car_state(6);
-        sa_r_linear = (car_state(4) - lr_ * car_state(5) / vx[i]);
 
-        Cf_ = Df*sin(Cf*atan(Bf*sa_f))/sa_f;
-        Cr_ = Dr*sin(Cr*atan(Br*sa_r))/sa_r;
+        // Cf_ = Df*sin(Cf*atan(Bf*sa_f))/sa_f;
+        // Cr_ = Dr*sin(Cr*atan(Br*sa_r))/sa_r;
+        Cf_ = Df*Cf*Bf;
+        Cr_ = Dr*Cr*Br;
 
         // Define matrix A
-        A[i] << 0, cos(prev_phi[i]), vx[i]*sin(prev_phi[i])/prev_phi[i], 0, 0,
+        // A[i] << 0, cos(prev_phi[i]), vx[i]*sin(prev_phi[i])/prev_phi[i], 0, 0,
+        //         0, (Cf_*cos(prev_delta[i]) + Cr_) / (m_ * vx[i]), 0, ((lf_ * Cf_*cos(prev_delta[i]) - lr_ * Cr_) / (m_ * vx[i])) - vx[i], -Cf_*cos(prev_delta[i]) / m_,
+        //         0, 0, 0, 1, 0,
+        //         0, (lf_ * Cf_*cos(prev_delta[i]) - lr_ * Cr_) / (Iz_ * vx[i]), 0, (lf_ * lf_ * Cf_*cos(prev_delta[i]) + lr_ * lr_ * Cr_) / (Iz_ * vx[i]), -lf_ * Cf_*cos(prev_delta[i]) / Iz_,
+        //         0, 0, 0, 0, 1;
+
+        double limited_heading;
+        if (prev_phi[i] > 0 && prev_phi[i] < 1e-7) {
+            limited_heading = 1e-7;
+        } else if (prev_phi[i] < 0 && prev_phi[i] > -1e-7) {
+            limited_heading = -1e-7;
+        } else {
+            limited_heading = prev_phi[i];
+        }
+        
+        // most simple case
+        A[i] << 0, cos(limited_heading), vx[i], 0, 0, // cos(transformed_headings[i+1]) - cos(prev_phi[i])
                 0, (Cf_*cos(prev_delta[i]) + Cr_) / (m_ * vx[i]), 0, ((lf_ * Cf_*cos(prev_delta[i]) - lr_ * Cr_) / (m_ * vx[i])) - vx[i], -Cf_*cos(prev_delta[i]) / m_,
                 0, 0, 0, 1, 0,
                 0, (lf_ * Cf_*cos(prev_delta[i]) - lr_ * Cr_) / (Iz_ * vx[i]), 0, (lf_ * lf_ * Cf_*cos(prev_delta[i]) + lr_ * lr_ * Cr_) / (Iz_ * vx[i]), -lf_ * Cf_*cos(prev_delta[i]) / Iz_,
@@ -564,8 +580,8 @@ void MPC::solve() {
     // Calculate predicted states
     pred_states = S * delta_u_opt + T * x0;
 
-    // appendSingleRowToCSV(delta_u_opt, "delta_u_opt");
-    // appendSingleRowToCSV(pred_states, "pred_states");
+    appendSingleRowToCSV(delta_u_opt, "delta_u_opt");
+    appendSingleRowToCSV(pred_states, "pred_states");
 
     if (verbose_) {
         std::cout << "First 10 values of pred_states: \n" << pred_states.block(0, 0, 10, 1).transpose() << std::endl;
@@ -731,7 +747,8 @@ void MPC::prepareMsg(as_msgs::CarCommands *msg) {
 
 double MPC::steeringSafety(const double &steering) {
 
-    if (car_state(3) < 0.1) return 0.0;
+    if (isnan(steering)) return 0.0;
+    else if (car_state(3) < 0.3) return 0.0;
     else if (steering > 25.0*M_PI/180.0) return 25.0*M_PI/180.0;
     else if (steering < -25.0*M_PI/180.0) return -25.0*M_PI/180.0;
     else return steering;
