@@ -18,6 +18,14 @@ find_package(catkin REQUIRED COMPONENTS
 find_package(OpenMP)
 find_package(Eigen3 REQUIRED)
 
+# Add the paths where BLASFEO and HPIPM are cloned
+set(BLASFEO_DIR ~/blasfeo)
+set(HPIPM_DIR ~/hpipm)
+
+# Find HPIPM and BLASFEO libraries
+find_library(BLASFEO_LIBRARIES NAMES blasfeo PATHS ${BLASFEO_DIR}/lib)
+find_library(HPIPM_LIBRARIES NAMES hpipm PATHS ${HPIPM_DIR}/lib)
+
 generate_dynamic_reconfigure_options(
   cfg/dynamic.cfg
 )
@@ -34,6 +42,8 @@ include_directories(
   include
   ${catkin_INCLUDE_DIRS}
   ${EIGEN3_INCLUDE_DIR}
+  ${BLASFEO_DIR}/include  # Add BLASFEO include path
+  ${HPIPM_DIR}/include   # Add HPIPM include path
 )
 
 add_executable(${PROJECT_NAME}_exec src/main.cpp)
@@ -42,17 +52,22 @@ add_library(${PROJECT_NAME}
   src/mpc.cpp 
   src/utils/params.cpp
   src/utils/vis_tools.cpp
+  src/utils/solver.cpp
 )
 
 target_link_libraries(${PROJECT_NAME}_exec 
   ${catkin_LIBRARIES} 
   ${PROJECT_NAME} 
   OpenMP::OpenMP_CXX
+  ${HPIPM_LIBRARIES}  # Linking HPIPM
+  ${BLASFEO_LIBRARIES}  # Linking BLASFEO
 )
 
 target_link_libraries(${PROJECT_NAME} 
   ${catkin_LIBRARIES} 
   OpenMP::OpenMP_CXX
+  ${HPIPM_LIBRARIES}  # Linking HPIPM
+  ${BLASFEO_LIBRARIES}  # Linking BLASFEO
 )
 
 add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}_gencfg)

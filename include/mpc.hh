@@ -25,6 +25,7 @@
 #include "utils/kdtree.h"
 #include "utils/params.hh"
 #include "utils/vis_tools.hh"
+#include "utils/solver.hh"
 
 #include <dynamic_reconfigure/server.h>
 #include <ltv_mpc/dynamicConfig.h>
@@ -123,6 +124,9 @@ class MPC {
         // DEBUGGING
         void appendSingleRowToCSV(const std::vector<double>& vec, std::string filename);
         void appendSingleRowToCSV(const VectorXd& vec, std::string filename);
+
+        // solver instance
+        Solver solver_;
 
     public:
     

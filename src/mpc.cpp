@@ -2,7 +2,8 @@
 
 // Consturctor
 MPC::MPC(ros::NodeHandle* nh, Params* params) : 
-            nh_(nh), params_(params), rviz_(params) {
+            nh_(nh), params_(params), rviz_(params), 
+            solver_() {
 
     // Save recurrent parameters
     n_states_   = params->mpc.n_states;
@@ -106,6 +107,11 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) :
     pubYawRateRef = nh_->advertise<std_msgs::Float64>(params->topics.debug.out_yaw_rate_ref, 1);
 
     firstIteration = true;
+
+    double max_steering = 23.0 * M_PI / 180.0;
+    double max_delta_steering = 5.0 * M_PI / 180.0;
+
+    solver_.setParams(max_steering, max_delta_steering, n_states_, n_horizon_, n_controls_);
 }
 
 // Destructor
@@ -565,12 +571,15 @@ void MPC::createModelMatrices() {
 void MPC::solve() {
 
     // Calculate optimum inputs
-    delta_u_opt = H.ldlt().solve(-g); // Cholesk variant (for positive and negative defined matrices)
+    // delta_u_opt = H.ldlt().solve(-g); // Cholesk variant (for positive and negative defined matrices)
     // delta_u_opt = H.llt().solve(-g); // Cholesky decomposition (need to find if H is positive define)
 
-    if (verbose_) {
+    solver_.solve(H, g, S, T, x0);
+    delta_u_opt = solver_.getSolution();
+
+    // if (verbose_) {
         std::cout << "First 10 values of delta_u_opt: \n" << delta_u_opt.block(0, 0, 10, 1).transpose() << std::endl;
-    }
+    // }
 
     // Print the first 10 values of delta_u_opt
     for (size_t i = 0; i < n_horizon_; ++i) {
@@ -583,9 +592,9 @@ void MPC::solve() {
     appendSingleRowToCSV(delta_u_opt, "delta_u_opt");
     appendSingleRowToCSV(pred_states, "pred_states");
 
-    if (verbose_) {
+    // if (verbose_) {
         std::cout << "First 10 values of pred_states: \n" << pred_states.block(0, 0, 10, 1).transpose() << std::endl;
-    }
+    // }
 }
 
 // Publish the messages
