@@ -359,7 +359,7 @@ void MPC::findReferences()
     // Fill x_ref vector [x_ref1 x_ref2 ... x_refN]^T, without x_ref0 which is irrelevant
     x_ref = x_ref_aux.block(n_states_, 0, n_states_ * n_horizon_, 1);
 
-    appendSingleRowToCSV(x_ref, "x_ref");
+    // appendSingleRowToCSV(x_ref, "x_ref");
 
     // Print the first 10 values of x_ref
     if (verbose_)
@@ -390,7 +390,7 @@ void MPC::createModelMatrices()
     x0(3) = car_state(5);    // yaw rate
     x0(4) = car_state(6);    // Steering
 
-    appendSingleRowToCSV(x0, "x0");
+    // appendSingleRowToCSV(x0, "x0");
 
     vector<double> prev_vy(n_horizon_);
     vector<double> prev_phi(n_horizon_);
@@ -435,7 +435,7 @@ void MPC::createModelMatrices()
     for (size_t i = 0; i < n_horizon_; ++i)
     {
         vx[i] = max(2.0, vx[i]);
-        // vx[i] = max(car_state(3), 2.0);
+        // vx[i] = max(2.0, car_state(3));
 
         // Stiffness variable
         sa_f = atan(car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6); // prev_delta[i];
@@ -578,8 +578,8 @@ void MPC::solve()
     // Calculate predicted states
     pred_states = S * delta_u_opt + T * x0;
 
-    appendSingleRowToCSV(delta_u_opt, "delta_u_opt");
-    appendSingleRowToCSV(pred_states, "pred_states");
+    // appendSingleRowToCSV(delta_u_opt, "delta_u_opt");
+    // appendSingleRowToCSV(pred_states, "pred_states");
 
     if (verbose_)
         std::cout << "First 10 values of pred_states: \n" << pred_states.block(0, 0, 10, 1).transpose() << std::endl;
