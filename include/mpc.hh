@@ -92,6 +92,9 @@ class MPC {
         // Car parameters
         double m_, Iz_, lf_, lr_, Cf_, Cr_;
 
+        // Steering dynamics parameters
+        double damp_, omega_, alpha_delta_dot, delta_dot_filtered, last_delta;
+
         // Variable stiffness
         double Bf, Br, Cf, Cr, Df, Dr;
 

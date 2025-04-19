@@ -18,7 +18,7 @@ Car:
 MPC:
   n_horizon: 40
   n_planning: 2000
-  n_states: 5
+  n_states: 7
   n_controls: 1
   Ts: 0.025
   Disc: 0.025

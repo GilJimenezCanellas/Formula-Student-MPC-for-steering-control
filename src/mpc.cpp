@@ -106,7 +106,13 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) : nh_(nh), params_(params), rviz_(
     firstIteration = true;
 
     double max_steering = 25.0 * M_PI / 180.0;
-    double max_delta_steering = 2.0 * M_PI / (180.0 * Ts_);
+    double max_delta_steering = 20.0 * M_PI / (180.0 * Ts_);
+
+    damp_ = 0.01;
+    omega_ = 2.0 * M_PI / 0.01; // Time cosntant = 0.05 seconds
+    alpha_delta_dot = 1 - exp(-2 * M_PI * 10.0); // 10Hz cutoff frequency
+    last_delta = 0.0;
+    delta_dot_filtered = 0.0;
 
     solver_.setParams(max_steering, max_delta_steering, n_states_, n_horizon_, n_controls_, verbose_);
 }
@@ -352,7 +358,13 @@ void MPC::findReferences()
 
         // Fill the x_ref matrix
         MatrixXd ref_matrix(n_states_, 1);
-        ref_matrix << planner_traj_frame[i](1), 0, transformed_headings[i], planner(selected_index[i], 8), 0;
+        ref_matrix << planner_traj_frame[i](1), 
+                      0, 
+                      transformed_headings[i], 
+                      planner(selected_index[i], 8), 
+                      0,
+                      0,
+                      0;
 
         x_ref_aux.block(i * n_states_, 0, n_states_, 1) = ref_matrix;
     }
@@ -383,12 +395,18 @@ void MPC::createModelMatrices()
     double heading_rotated = car_state(2) - reference_heading;
     heading_rotated = continuous(heading_rotated, 0.0);
 
+    delta_dot_filtered += alpha_delta_dot * ((car_state(6) - last_delta) / Ts_ - delta_dot_filtered);
+
     // Fill initial/measured state
-    x0(0) = rotated_y;       // y
-    x0(1) = car_state(4);    // vy
-    x0(2) = heading_rotated; // heading respect the reference frame
-    x0(3) = car_state(5);    // yaw rate
-    x0(4) = car_state(6);    // Steering
+    x0(0) = rotated_y;           // y
+    x0(1) = car_state(4);        // vy
+    x0(2) = heading_rotated;     // heading respect the reference frame
+    x0(3) = car_state(5);        // yaw rate
+    x0(4) = car_state(6);        // Steering
+    x0(5) = delta_dot_filtered;  // Filtered steering dot
+    x0(6) = pred_states(6);      // Filtered steering 
+
+    last_delta = car_state(6);
 
     // appendSingleRowToCSV(x0, "x0");
 
@@ -431,6 +449,9 @@ void MPC::createModelMatrices()
 
     double sa_f, sa_r, sa_f_linear, sa_r_linear;
 
+    Cf_ = Df * Cf * Bf;
+    Cr_ = Dr * Cr * Br;
+
     // Contruct n_horizon_ A, B, C, D matrices
     for (size_t i = 0; i < n_horizon_; ++i)
     {
@@ -438,13 +459,11 @@ void MPC::createModelMatrices()
         // vx[i] = max(2.0, car_state(3));
 
         // Stiffness variable
-        sa_f = atan(car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6); // prev_delta[i];
-        sa_r = atan(car_state(4) - lr_ * car_state(5) / vx[i]);
+        // sa_f = atan(car_state(4) + lf_ * car_state(5) / vx[i]) - car_state(6); // prev_delta[i];
+        // sa_r = atan(car_state(4) - lr_ * car_state(5) / vx[i]);
 
         // Cf_ = Df*sin(Cf*atan(Bf*sa_f))/sa_f;
         // Cr_ = Dr*sin(Cr*atan(Br*sa_r))/sa_r;
-        Cf_ = Df * Cf * Bf;
-        Cr_ = Dr * Cr * Br;
 
         // Define matrix A
         // A[i] << 0, cos(prev_phi[i]), vx[i]*sin(prev_phi[i])/prev_phi[i], 0, 0,
@@ -462,14 +481,16 @@ void MPC::createModelMatrices()
             limited_heading = prev_phi[i];
 
         // most simple case
-        A[i] << 0, cos(limited_heading), vx[i], 0, 0, // cos(transformed_headings[i+1]) - cos(prev_phi[i])
-                0, (Cf_ * cos(prev_delta[i]) + Cr_) / (m_ * vx[i]), 0, ((lf_ * Cf_ * cos(prev_delta[i]) - lr_ * Cr_) / (m_ * vx[i])) - vx[i], -Cf_ * cos(prev_delta[i]) / m_, 
-                0, 0, 0, 1, 0, 
-                0, (lf_ * Cf_ * cos(prev_delta[i]) - lr_ * Cr_) / (Iz_ * vx[i]), 0, (lf_ * lf_ * Cf_ * cos(prev_delta[i]) + lr_ * lr_ * Cr_) / (Iz_ * vx[i]), -lf_ * Cf_ * cos(prev_delta[i]) / Iz_, 
-                0, 0, 0, 0, 1;
+        A[i] << 0, cos(limited_heading), vx[i], 0, 0, 0, 0, // cos(transformed_headings[i+1]) - cos(prev_phi[i])
+                0, (Cf_ * cos(prev_delta[i]) + Cr_) / (m_ * vx[i]), 0, ((lf_ * Cf_ * cos(prev_delta[i]) - lr_ * Cr_) / (m_ * vx[i])) - vx[i], -Cf_ * cos(prev_delta[i]) / m_, 0, 0, 
+                0, 0, 0, 1, 0, 0, 0, 
+                0, (lf_ * Cf_ * cos(prev_delta[i]) - lr_ * Cr_) / (Iz_ * vx[i]), 0, (lf_ * lf_ * Cf_ * cos(prev_delta[i]) + lr_ * lr_ * Cr_) / (Iz_ * vx[i]), -lf_ * Cf_ * cos(prev_delta[i]) / Iz_, 0, 0, 
+                0, 0, 0, 0, 0, 1, 0,
+                0, 0, 0, 0, - omega_ * omega_, - 2.0 * damp_ * omega_, omega_ * omega_,
+                0, 0, 0, 0, 0, 0, 1;
 
         // Define vector b
-        B[i] << 0, -Cf_ * cos(prev_delta[i]) / m_, 0, -lf_ * Cf_ * cos(prev_delta[i]) / Iz_, 1;
+        B[i] << 0, 0, 0, 0, 0, omega_ * omega_, 1;
 
         // // Discretize the system (for now using Euler's method)
         // // Fill C and D matrices (x(k+1) = Cx(k) + Du(k))
@@ -581,14 +602,16 @@ void MPC::solve()
     // appendSingleRowToCSV(delta_u_opt, "delta_u_opt");
     // appendSingleRowToCSV(pred_states, "pred_states");
 
-    if (verbose_)
-        std::cout << "First 10 values of pred_states: \n" << pred_states.block(0, 0, 10, 1).transpose() << std::endl;
+    // if (verbose_)
+        // std::cout << "First 10 values of pred_states: \n" << pred_states.block(0, 0, 10, 1).transpose() << std::endl;
 
     // debugging steering commands
-    // for (size_t i = 0; i < n_horizon_; ++i) {
-    //     cout << "steering states(" << i <<") = " << pred_states(i*n_states_ + 4) << endl;
-    //     // cout << "steering delta(" << i <<") = " << delta_u_opt(i*n_controls_) << endl;
-    // }
+    for (size_t i = 0; i < 10; ++i) {
+        cout << "steering state (" << i <<") = " << pred_states(i*n_states_ + 4) << endl;
+        cout << "steering dot state (" << i <<") = " << pred_states(i*n_states_ + 5) << endl;
+        cout << "steering input (" << i <<") = " << pred_states(i*n_states_ + 6) << endl;
+        cout << "steering delta (" << i <<") = " << delta_u_opt(i*n_controls_) << endl;
+    }
 }
 
 void MPC::publish()
@@ -668,7 +691,9 @@ void MPC::createWeights()
     P(1, 1) = p_vy_;
     P(2, 2) = p_phi_;
     P(3, 3) = p_r_;
-    P(4, 4) = p_delta_;
+    P(4, 4) = 0.0; // steering delayed
+    P(5, 5) = 0.0; // steering delayed velocity
+    P(6, 6) = p_delta_;
 
     // Create matrix R
     R = MatrixXd::Zero(n_controls_, n_controls_);
@@ -679,9 +704,9 @@ void MPC::createWeights()
 
     VectorXd diag_values(n_states_);
     if (init_state_)
-        diag_values << q_lat_init_, q_vy_, q_phi_init_, q_r_, q_delta_init_;
+        diag_values << q_lat_init_, q_vy_, q_phi_init_, q_r_, 0.0, 0.0, q_delta_init_;
     else
-        diag_values << q_lat_, q_vy_, q_phi_, q_r_, q_delta_;
+        diag_values << q_lat_, q_vy_, q_phi_, q_r_, 0.0, 0.0, q_delta_;
 
     q_diag.resize(n_states_ * n_horizon_);
     for (size_t i = 0; i < n_horizon_; ++i)
@@ -744,7 +769,7 @@ double MPC::continuous(const double& psi, const double& psi_last)
 
 void MPC::prepareMsg(as_msgs::CarCommands* msg)
 {
-    double steering = pred_states(4 + latency_ * n_states_);
+    double steering = pred_states(6 + latency_ * n_states_);
     // if (isnan(steering) || car_state(3) < 5.0) steering = 0.0;
 
     msg->header.stamp = ros::Time::now();

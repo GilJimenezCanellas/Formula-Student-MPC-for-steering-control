@@ -5,7 +5,7 @@ dictitems:
       groups: !!python/object/new:dynamic_reconfigure.encoding.Config
         state: []
       id: 0
-      latency: 4
+      latency: 1
       name: Default
       parameters: !!python/object/new:dynamic_reconfigure.encoding.Config
         state: []
@@ -24,13 +24,13 @@ dictitems:
       state: true
       type: ''
     state: []
-  latency: 1
+  latency: 0
   q_lat: 100.0 # 50.0 
   q_vy: 0.0
   q_phi: 0.0 #4.0
   q_r: 0.0 #2.0
   q_delta: 0.0
-  r_delta: 25.0 #2.0
+  r_delta: 5.0 #2.0
   p_lat: 100.0 #40.0
   p_vy: 0.0
   p_phi: 0.0 

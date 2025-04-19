@@ -244,17 +244,23 @@ void Solver::fillBounds()
         X_max[n_states_ * i + 2] = 100; // numeric_limits<double>::infinity();
         X_max[n_states_ * i + 3] = 100; // numeric_limits<double>::infinity();
         X_max[n_states_ * i + 4] = max_steering_;
+        X_max[n_states_ * i + 5] = 100; // numeric_limits<double>::infinity();
+        X_max[n_states_ * i + 6] = max_steering_; // numeric_limits<double>::infinity();
 
         ug_mask_[n_states_ * i] = 1.0;
         ug_mask_[n_states_ * i + 1] = 1.0;
         ug_mask_[n_states_ * i + 2] = 1.0;
         ug_mask_[n_states_ * i + 3] = 1.0;
         ug_mask_[n_states_ * i + 4] = 1.0;
+        ug_mask_[n_states_ * i + 5] = 1.0;
+        ug_mask_[n_states_ * i + 6] = 1.0;
         lg_mask_[n_states_ * i] = 1.0;
         lg_mask_[n_states_ * i + 1] = 1.0;
         lg_mask_[n_states_ * i + 2] = 1.0;
         lg_mask_[n_states_ * i + 3] = 1.0;
         lg_mask_[n_states_ * i + 4] = 1.0;
+        lg_mask_[n_states_ * i + 5] = 1.0;
+        lg_mask_[n_states_ * i + 6] = 1.0;
 
         // Fill controls constraints
         ub_[i] = max_delta_steering_;
