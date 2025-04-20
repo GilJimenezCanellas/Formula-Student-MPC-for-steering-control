@@ -406,8 +406,6 @@ void MPC::createModelMatrices()
     x0(5) = delta_dot_filtered;  // Filtered steering dot
     x0(6) = car_state(6);           
 
-    cout << "x0: " << x0.transpose() << endl;
-
     last_delta = car_state(6);
 
     // appendSingleRowToCSV(x0, "x0");
@@ -583,16 +581,16 @@ void MPC::solve()
     // if (verbose_)
         // std::cout << "First 20 values of pred_states: \n" << pred_states.block(0, 0, 20, 1).transpose() << std::endl;
 
-    // debugging steering commands
-    for (size_t i = 0; i < 5; ++i) {
-        cout << "predicted y (" << i <<") = " << pred_states(i*n_states_) << endl;
-        cout << "predicted vy (" << i <<") = " << pred_states(i*n_states_ + 1) << endl;
-        cout << "predicted heading (" << i <<") = " << pred_states(i*n_states_ + 2) << endl;
-        cout << "predicted yaw rate (" << i <<") = " << pred_states(i*n_states_ + 3) << endl;
-        cout << "steering state (" << i <<") = " << pred_states(i*n_states_ + 4) << endl;
-        cout << "steering dot state (" << i <<") = " << pred_states(i*n_states_ + 5) << endl;
-        cout << "steering command (" << i <<") = " << delta_u_opt(i*n_controls_) << endl;
-    }
+    // // debugging steering commands
+    // for (size_t i = 0; i < 5; ++i) {
+    //     cout << "predicted y (" << i <<") = " << pred_states(i*n_states_) << endl;
+    //     cout << "predicted vy (" << i <<") = " << pred_states(i*n_states_ + 1) << endl;
+    //     cout << "predicted heading (" << i <<") = " << pred_states(i*n_states_ + 2) << endl;
+    //     cout << "predicted yaw rate (" << i <<") = " << pred_states(i*n_states_ + 3) << endl;
+    //     cout << "steering state (" << i <<") = " << pred_states(i*n_states_ + 4) << endl;
+    //     cout << "steering dot state (" << i <<") = " << pred_states(i*n_states_ + 5) << endl;
+    //     cout << "steering command (" << i <<") = " << delta_u_opt(i*n_controls_) << endl;
+    // }
 }
 
 void MPC::publish()
