@@ -24,13 +24,13 @@ dictitems:
       state: true
       type: ''
     state: []
-  latency: 0
+  latency: 2
   q_lat: 100.0 # 50.0 
   q_vy: 0.0
   q_phi: 0.0 #4.0
   q_r: 0.0 #2.0
   q_delta: 0.0
-  r_delta: 5.0 #2.0
+  r_delta: 30.0 #2.0
   p_lat: 100.0 #40.0
   p_vy: 0.0
   p_phi: 0.0 
