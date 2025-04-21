@@ -265,7 +265,7 @@ void MPC::velsCallback(const as_msgs::CarVelocityArray::ConstPtr& msg)
         return;
     }
 
-    // pred_velocities.resize(msg->velocities.size()-idx0);
+    pred_velocities.resize(msg->velocities.size());
     for (size_t i = 0; i < msg->velocities.size(); i++)
         pred_velocities(i) = msg->velocities[i].x;
     vels_flag_ = true; // we have received velocity data

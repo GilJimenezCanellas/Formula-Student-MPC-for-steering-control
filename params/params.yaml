@@ -22,7 +22,7 @@ MPC:
   n_controls: 1
   Ts: 0.025
   Disc: 0.025
-  verbose: true
+  verbose: false
   latency: 1
   q_lat: 2.0
   q_vy: 0.0
