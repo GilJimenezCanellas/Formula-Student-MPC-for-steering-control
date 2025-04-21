@@ -42,5 +42,5 @@ private:
     bool verbose_;
 
     MatrixXd H_, S_, T_;
-    VectorXd g_, x0_, lg_, ug_, lg_mask_, ug_mask_, lb_, ub_, delta_u_opt_;
+    VectorXd g_, x0_, lg_, ug_, lb_, ub_, delta_u_opt_;
 };

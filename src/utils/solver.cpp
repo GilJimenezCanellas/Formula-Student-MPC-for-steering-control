@@ -24,8 +24,6 @@ void Solver::setParams(const double max_steering,
     ub_.resize(n_horizon_);
     lg_.resize(n_horizon_ * n_states_);
     ug_.resize(n_horizon_ * n_states_);
-    lg_mask_.resize(n_horizon_ * n_states_);
-    ug_mask_.resize(n_horizon_ * n_states_);
     delta_u_opt_.resize(n_horizon_);
 
     nv_ = n_horizon_;             // Number of variables
@@ -52,8 +50,6 @@ void Solver::solve(const MatrixXd &H, const VectorXd &g, const MatrixXd &S, cons
     double *C_pointer = new double[n_horizon_ * n_states_ * n_horizon_];
     double *lg_pointer = new double[n_horizon_ * n_states_];
     double *ug_pointer = new double[n_horizon_ * n_states_];
-    double *lg_mask_pointer = new double[n_horizon_ * n_states_];
-    double *ug_mask_pointer = new double[n_horizon_ * n_states_];
 
     fillBounds();
     for (int i = 0; i < n_horizon_; ++i)
@@ -64,8 +60,6 @@ void Solver::solve(const MatrixXd &H, const VectorXd &g, const MatrixXd &S, cons
     translateMatrixToArray(S_, C_pointer);
     translateVectorToArray(lg_, lg_pointer);
     translateVectorToArray(ug_, ug_pointer);
-    translateVectorToArray(lg_mask_, lg_mask_pointer);
-    translateVectorToArray(ug_mask_, ug_mask_pointer);
     translateVectorToArray(lb_, lb_pointer);
     translateVectorToArray(ub_, ub_pointer);
 
@@ -91,8 +85,6 @@ void Solver::solve(const MatrixXd &H, const VectorXd &g, const MatrixXd &S, cons
     d_dense_qp_set_C(C_pointer, &qp);
     d_dense_qp_set_ug(ug_pointer, &qp);
     d_dense_qp_set_lg(lg_pointer, &qp);
-    // d_dense_qp_set_ug_mask(ug_mask_pointer, &qp);
-    // d_dense_qp_set_lg_mask(lg_mask_pointer, &qp);
 
     hpipm_size_t qp_sol_size = d_dense_qp_sol_memsize(&dim);
     void *qp_sol_mem = malloc(qp_sol_size);
@@ -226,8 +218,6 @@ void Solver::solve(const MatrixXd &H, const VectorXd &g, const MatrixXd &S, cons
     delete[] ub_pointer;
     delete[] lg_pointer;
     delete[] ug_pointer;
-    delete[] lg_mask_pointer;
-    delete[] ug_mask_pointer;
 }
 
 VectorXd Solver::getSolution() { return delta_u_opt_; }
@@ -244,23 +234,8 @@ void Solver::fillBounds()
         X_max[n_states_ * i + 2] = 100; // numeric_limits<double>::infinity();
         X_max[n_states_ * i + 3] = 100; // numeric_limits<double>::infinity();
         X_max[n_states_ * i + 4] = max_steering_;
-        X_max[n_states_ * i + 5] = 1000; //max_delta_steering_;
-        X_max[n_states_ * i + 6] = max_steering_; //max_delta_steering_;
-
-        ug_mask_[n_states_ * i] = 1.0;
-        ug_mask_[n_states_ * i + 1] = 1.0;
-        ug_mask_[n_states_ * i + 2] = 1.0;
-        ug_mask_[n_states_ * i + 3] = 1.0;
-        ug_mask_[n_states_ * i + 4] = 1.0;
-        ug_mask_[n_states_ * i + 5] = 1.0;
-        ug_mask_[n_states_ * i + 6] = 1.0;
-        lg_mask_[n_states_ * i] = 1.0;
-        lg_mask_[n_states_ * i + 1] = 1.0;
-        lg_mask_[n_states_ * i + 2] = 1.0;
-        lg_mask_[n_states_ * i + 3] = 1.0;
-        lg_mask_[n_states_ * i + 4] = 1.0;
-        lg_mask_[n_states_ * i + 5] = 1.0;
-        lg_mask_[n_states_ * i + 6] = 1.0;
+        X_max[n_states_ * i + 5] = 100;
+        X_max[n_states_ * i + 6] = max_steering_; 
 
         // Fill controls constraints
         ub_[i] = max_delta_steering_;
@@ -280,13 +255,6 @@ void Solver::translateMatrixToArray(const MatrixXd &eigen_matrix, double *array)
             array[i + j * eigen_matrix.rows()] = eigen_matrix(i, j);
     }
 }
-
-// void Solver::translateMatrixToArray(const MatrixXd& eigen_matrix, double* array) {
-//     for (int i = 0; i < eigen_matrix.rows(); ++i) {
-//         for (int j = 0; j < eigen_matrix.cols(); ++j)
-//             array[j + i * eigen_matrix.cols()] = eigen_matrix(i, j);
-//     }
-// }
 
 void Solver::translateVectorToArray(const VectorXd &eigen_vector, double *array)
 {

@@ -42,7 +42,7 @@ Params::Params(ros::NodeHandle* nh) {
 
     // Topics
     nh->param<string>("Topics/InState",     topics.in_state,     "/AS/C/state");
-    nh->param<string>("Topics/InPlanner",   topics.in_planner,   "/AS/C/trajectory/partial");
+    nh->param<string>("Topics/InPlanner",   topics.in_planner,   "/AS/C/trajectory/locator");
     nh->param<string>("Topics/InVelocity",  topics.in_velocity,  "/AS/C/pid/velocity");
     nh->param<string>("Topics/OutSteering", topics.out_steering, "/AS/C/steering");
     nh->param<string>("Topics/OutDuration", topics.out_duration, "/AS/C/ltv_mpc/duration");

@@ -195,7 +195,7 @@ void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg)
     car_state << msg->odom.position.x, msg->odom.position.y, msg->odom.heading,
                  msg->odom.velocity.x, msg->odom.velocity.y, msg->odom.velocity.w, 
                  msg->steering;
-
+   
     if (planner_recieved_ && dynamic_recieved_ && vels_flag_)
     {
         if (init_state_ && car_state(3) > vx_to_finish_init_)
@@ -363,7 +363,6 @@ void MPC::findReferences()
                       transformed_headings[i], 
                       planner(selected_index[i], 8), 
                       0,
-                      0,
                       0;
 
         x_ref_aux.block(i * n_states_, 0, n_states_, 1) = ref_matrix;
@@ -403,8 +402,8 @@ void MPC::createModelMatrices()
     x0(2) = heading_rotated;     // heading respect the reference frame
     x0(3) = car_state(5);        // yaw rate
     x0(4) = car_state(6);        // Steering
-    x0(5) = delta_dot_filtered;  // Filtered steering dot
-    x0(6) = car_state(6);           
+    x0(5) = delta_dot_filtered;  // Filtered steering dot        
+    x0(6) = car_state(6);        // Steering command
 
     last_delta = car_state(6);
 
@@ -467,11 +466,6 @@ void MPC::createModelMatrices()
 
         // Define vector b
         B[i] << 0, 0, 0, 0, 0, omega_ * omega_, 1;
-
-        // // Discretize the system (for now using Euler's method)
-        // // Fill C and D matrices (x(k+1) = Cx(k) + Du(k))
-        // C = MatrixXd::Identity(n_states_, n_states_) + A * Ts_;
-        // D = B * Ts_;
 
         MatrixXd A_discrete = (A[i] * Ts_).exp(); // Matrix exponential of A * Ts_
 

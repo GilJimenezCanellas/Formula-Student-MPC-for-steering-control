@@ -22,7 +22,7 @@ MPC:
   n_controls: 1
   Ts: 0.025
   Disc: 0.025
-  verbose: false
+  verbose: true
   latency: 1
   q_lat: 2.0
   q_vy: 0.0
@@ -43,7 +43,7 @@ MPC:
 
 Topics:
   InState: /AS/C/state
-  InPlanner: /AS/C/trajectory/partial
+  InPlanner: /AS/C/trajectory/locator
   InVelocities: /AS/C/pid/velocity
   OutSteering: /AS/C/steering
   OutDuration: /AS/C/mpc/debug/time
