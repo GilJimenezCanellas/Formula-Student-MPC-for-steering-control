@@ -85,6 +85,7 @@
         "forward_list": "cpp",
         "rope": "cpp",
         "slist": "cpp",
-        "valarray": "cpp"
+        "valarray": "cpp",
+        "unordered_set": "cpp"
     }
 }

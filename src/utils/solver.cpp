@@ -7,18 +7,18 @@ Solver::Solver() {}
 Solver::~Solver() {}
 
 void Solver::setParams(const double max_steering,
-                       const double max_delta_steering,
+                       const double max_steering_dot,
                        const int n_states,
                        const int n_horizon,
                        const int n_controls,
                        const bool verbose)
 {
     max_steering_ = max_steering;
-    max_delta_steering_ = max_delta_steering;
+    max_steering_dot_ = max_steering_dot;
     n_states_ = n_states;
     n_horizon_ = n_horizon;
     n_controls_ = n_controls;
-    verbose_ = verbose;
+    verbose_ = false; //verbose;
 
     lb_.resize(n_horizon_);
     ub_.resize(n_horizon_);
@@ -229,17 +229,16 @@ void Solver::fillBounds()
     for (int i = 0; i < n_horizon_; ++i)
     {
         // Fill states constraints
-        X_max[n_states_ * i] = 100;     // numeric_limits<double>::infinity();
-        X_max[n_states_ * i + 1] = 100; // numeric_limits<double>::infinity();
-        X_max[n_states_ * i + 2] = 100; // numeric_limits<double>::infinity();
-        X_max[n_states_ * i + 3] = 100; // numeric_limits<double>::infinity();
+        X_max[n_states_ * i] = 1000;     // numeric_limits<double>::infinity();
+        X_max[n_states_ * i + 1] = 1000; // numeric_limits<double>::infinity();
+        X_max[n_states_ * i + 2] = 1000; // numeric_limits<double>::infinity();
+        X_max[n_states_ * i + 3] = 1000; // numeric_limits<double>::infinity();
         X_max[n_states_ * i + 4] = max_steering_;
-        X_max[n_states_ * i + 5] = 100;
-        X_max[n_states_ * i + 6] = max_steering_; 
+        X_max[n_states_ * i + 5] = max_steering_dot_;
 
         // Fill controls constraints
-        ub_[i] = max_delta_steering_;
-        lb_[i] = -max_delta_steering_;
+        ub_[i] = max_steering_;
+        lb_[i] = -max_steering_;
     }
     VectorXd c0(n_horizon_ * n_states_);
     c0 = T_ * x0_;

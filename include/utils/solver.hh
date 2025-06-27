@@ -25,7 +25,7 @@ public:
 
     VectorXd getSolution();
     void setParams(const double max_steering,
-                   const double max_delta_steering,
+                   const double max_steering_dot,
                    const int n_states,
                    const int n_horizon,
                    const int n_controls,
@@ -36,7 +36,7 @@ public:
     void translateArraytoVector(VectorXd& vector, double* array);
 
 private:
-    double max_steering_, max_delta_steering_;
+    double max_steering_, max_steering_dot_;
     int n_states_, n_horizon_, n_controls_;
     int nv_, ne_, nb_, ng_, nsb_, nsg_;
     bool verbose_;

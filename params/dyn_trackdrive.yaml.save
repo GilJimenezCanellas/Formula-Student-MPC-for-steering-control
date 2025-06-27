@@ -1,0 +1,40 @@
+!!python/object/new:dynamic_reconfigure.encoding.Config
+dictitems:
+  groups: !!python/object/new:dynamic_reconfigure.encoding.Config
+    dictitems:
+      groups: !!python/object/new:dynamic_reconfigure.encoding.Config
+        state: []
+      id: 0
+      latency: 4
+      name: Default
+      parameters: !!python/object/new:dynamic_reconfigure.encoding.Config
+        state: []
+      parent: 0
+      q_lat: 5.0 #8.0 #10.0 #2.0 #0.5
+      q_vy: 0.0
+      q_phi: 0.0 #4.0
+      q_r: 0.0
+      q_delta: 100.0
+      r_delta: 25.0 #4.0
+      p_lat: 5.0
+      p_vy: 0.0
+      p_phi: 0.0
+      p_r: 0.0
+      p_delta: 0.0
+      state: true
+      type: ''
+    state: []
+  latency: 4
+
+  q_lat: 5.0 # 50.0 
+  q_vy: 0.0
+  q_phi: 0.0 #4.0
+  q_r: 0.0 #2.0
+  q_delta: 100.0
+  r_delta: 25.0 #25.0 #2.0
+  p_lat: 5.0 #40.0
+  p_vy: 0.0
+  p_phi: 0.0 
+  p_r: 0.0
+  p_delta: 0.0
+state: []

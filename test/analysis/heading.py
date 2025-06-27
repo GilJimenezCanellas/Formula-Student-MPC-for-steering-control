@@ -10,20 +10,22 @@ delta_u_opt = pd.read_csv('../data/delta_u_opt.csv', header=None).values  # Opti
 
 # Ensure row 1000 exists in both matrices
 rows, cols = x_ref.shape
-row_index = rows - 1
+row_index = rows - 1 - 200
 assert row_index < x_ref.shape[0] and row_index < pred_states.shape[0], "Row index exceeds matrix dimensions"
 
 # Extract the specific row
 x_ref_row = x_ref[row_index, :]
 pred_states_row = pred_states[row_index, :]
+delta_u_opt_row = delta_u_opt[row_index, :]
 
 # Separate the states: y, vy, phi, yawrate, delta
-num_states = 5
+num_states = 6
 time_steps = len(x_ref_row) // num_states  # Number of time steps per row
 
 # Reshape rows into (time_steps, num_states)
 x_ref_row_reshaped = x_ref_row.reshape((time_steps, num_states))
 pred_states_row_reshaped = pred_states_row.reshape((time_steps, num_states))
+delta_u_opt_row_reshaped = delta_u_opt_row.reshape((time_steps, 1))
 
 # Extract specific states (y and phi)
 y_ref = x_ref_row_reshaped[:, 0]  # State y
@@ -41,11 +43,14 @@ r_pred = pred_states_row_reshaped[:, 3]
 delta_ref = x_ref_row_reshaped[:, 4]  # State delta
 delta_pred = pred_states_row_reshaped[:, 4]
 
+delta_vel_ref = x_ref_row_reshaped[:, 5]  # State delta
+delta_vel_pred = pred_states_row_reshaped[:, 5]
+
 # Create subplots for y and phi
 plt.figure(figsize=(12, 8))
 
 # Subplot for y
-plt.subplot(5, 1, 1)
+plt.subplot(4, 1, 1)
 plt.plot(y_ref, label='Reference y')
 plt.plot(y_pred, '--', label='Predicted y')
 plt.title('Comparison of State y: Reference vs Predicted')
@@ -55,7 +60,7 @@ plt.legend()
 plt.grid()
 
 # Subplot for vy
-plt.subplot(5, 1, 2)
+plt.subplot(4, 1, 2)
 plt.plot(vy_pred, '--', label='Predicted vy')
 plt.title('State vy Predicted')
 plt.xlabel('Time Steps')
@@ -64,29 +69,40 @@ plt.legend()
 plt.grid()
 
 # Subplot for phi
-plt.subplot(5, 1, 3)
-plt.plot(phi_ref, label='Reference phi')
-plt.plot(phi_pred, '--', label='Predicted phi')
-plt.title('Comparison of State phi: Reference vs Predicted')
-plt.xlabel('Time Steps')
-plt.ylabel('phi Value')
-plt.legend()
-plt.grid()
+# plt.subplot(4, 1, 2)
+# plt.plot(phi_ref, label='Reference phi')
+# plt.plot(phi_pred, '--', label='Predicted phi')
+# plt.title('Comparison of State phi: Reference vs Predicted')
+# plt.xlabel('Time Steps')
+# plt.ylabel('phi Value')
+# plt.legend()
+# plt.grid()
 
 # Subplot for phi
-plt.subplot(5, 1, 4)
-plt.plot(r_ref, label='Reference r')
-plt.plot(r_pred, '--', label='Predicted r')
-plt.title('Comparison of State r: Reference vs Predicted')
+# plt.subplot(4, 1, 2)
+# plt.plot(r_ref, label='Reference r')
+# plt.plot(r_pred, '--', label='Predicted r')
+# plt.title('Comparison of State r: Reference vs Predicted')
+# plt.xlabel('Time Steps')
+# plt.ylabel('r Value')
+# plt.legend()
+# plt.grid()
+
+# Subplot for phi
+plt.subplot(4, 1, 3)
+plt.plot(delta_pred, '--', label='Predicted r')
+plt.plot(delta_u_opt_row_reshaped, label='Optimal Control Input')
+plt.plot(delta_ref, label='Reference r')
+plt.title('State delta Predicted')
 plt.xlabel('Time Steps')
 plt.ylabel('r Value')
 plt.legend()
 plt.grid()
 
-# Subplot for phi
-plt.subplot(5, 1, 5)
-plt.plot(delta_pred, '--', label='Predicted r')
-plt.title('State delta Predicted')
+plt.subplot(4, 1, 4)
+plt.plot(delta_vel_pred, '--', label='Predicted r')
+plt.plot(delta_vel_ref, label='Reference r')
+plt.title('State delta velocity Predicted')
 plt.xlabel('Time Steps')
 plt.ylabel('r Value')
 plt.legend()
