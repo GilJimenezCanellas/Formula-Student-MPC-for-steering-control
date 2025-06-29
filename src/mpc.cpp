@@ -194,7 +194,7 @@ void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg)
     // state = [ x, y, theta, vx, vy, w, delta ]
     car_state << msg->odom.position.x, msg->odom.position.y, msg->odom.heading,
                  msg->odom.velocity.x, msg->odom.velocity.y, msg->odom.velocity.w, 
-                 msg->steering;
+                 msg->steering + 0.023;
    
     if (planner_recieved_ && dynamic_recieved_ && vels_flag_)
     {
@@ -460,14 +460,14 @@ void MPC::createModelMatrices()
         // vx[i] = max(2.0, car_state(3));
 
         // Define matrix A
-        A[i] << 0, cos(prev_phi[i]), vx[i]*cos(prev_phi[i]), 0, 0, 0, // cos(transformed_headings[i+1]) - cos(prev_phi[i])
+        A[i] << 0, cos(transformed_headings[i+1]), vx[i]*cos(transformed_headings[i+1]), 0, 0, 0, // cos(transformed_headings[i+1]) - cos(prev_phi[i])
                 0, (Cf_ * cos(prev_delta[i]) + Cr_) / (m_ * vx[i]), 0, ((lf_ * Cf_ * cos(prev_delta[i]) - lr_ * Cr_) / (m_ * vx[i])) - vx[i], -Cf_ * cos(prev_delta[i]) / m_, 0,
                 0, 0, 0, 1, 0, 0,
                 0, (lf_ * Cf_ * cos(prev_delta[i]) - lr_ * Cr_) / (Iz_ * vx[i]), 0, (lf_ * lf_ * Cf_ * cos(prev_delta[i]) + lr_ * lr_ * Cr_) / (Iz_ * vx[i]), -lf_ * Cf_ * cos(prev_delta[i]) / Iz_, 0, 
                 0, 0, 0, 0, 0, 1,
                 0, 0, 0, 0, - omega_ * omega_, - 2.0 * damp_ * omega_;
 
-        // A[i] << 0, 1, vx[i], 0, 0, 0, // cos(transformed_headings[i+1]) - cos(prev_phi[i])
+        // A[i] << 0, cos(transformed_headings[i+1]), vx[i]*cos(transformed_headings[i+1]), 0, 0, 0, // cos(transformed_headings[i+1]) - cos(prev_phi[i])
         //         0, (Cf_ + Cr_) / (m_ * vx[i]), 0, ((lf_ * Cf_ - lr_ * Cr_) / (m_ * vx[i])) - vx[i], -Cf_ / m_, 0,
         //         0, 0, 0, 1, 0, 0,
         //         0, (lf_ * Cf_ - lr_ * Cr_) / (Iz_ * vx[i]), 0, (lf_ * lf_ * Cf_ + lr_ * lr_ * Cr_) / (Iz_ * vx[i]), -lf_ * Cf_ / Iz_, 0, 

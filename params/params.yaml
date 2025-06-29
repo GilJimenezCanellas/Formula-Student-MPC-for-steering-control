@@ -39,7 +39,7 @@ MPC:
   q_phi_init: 4.0
   q_delta_init: 50.0
   r_delta_init: 80.0
-  vx_to_finish_init: 3.0
+  vx_to_finish_init: 2.0
 
 Topics:
   InState: /AS/C/state
