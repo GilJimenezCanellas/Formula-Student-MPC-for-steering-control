@@ -2,6 +2,7 @@
 % Save the data from the vehicle
 data_run = readtable('../data/run3_2024-08-07.csv'); % Fast driverless Autocross run
 % data_run = readtable('data/run16_2024-08-07.csv'); % Mid-speed driverless Trackdrive with some oscilations in straights
+% data_run = readtable('../data/run37_2025-06-22.csv'); % Mid-speed driverless trackdrive with cat17x
 
 % The data is sampled at 100 Hz, here we can select the sample_step
 % in order to try a lower sampling rate (sample_step = 5 => 20 Hz)

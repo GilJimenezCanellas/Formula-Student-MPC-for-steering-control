@@ -21,11 +21,11 @@ mpc.r_delta_command_ = 0.0;
 
 % MPC restrictions
 mpc.max_steering_ = 25*pi/180; % rad
-mpc.max_steering_dot_ = 15*pi/180; % rad/s
+mpc.max_steering_dot_ = 80*pi/180; % rad/s
 
 % Car parameters. We are using a dynamic bicycle model
-car.lr = 0.822; % Length from the cog to the rear axle [m]
-car.lf = 0.708; % Length fron the cog to the front axle [m]
+car.lr = 0.765; % Length from the cog to the rear axle [m]
+car.lf = 0.765; % Length fron the cog to the front axle [m]
 car.m = 205; % Vehicle mass [kg]
 car.Iz = 188; % Vehicle inertia in the Z axis [kg/m^2]
 car.D_r = 1200; %2563.599; % Paceja coefficients, for rear and front axles

@@ -110,7 +110,7 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) : nh_(nh), params_(params), rviz_(
 
     damp_ = 0.5;
     omega_ = 16; // Natural freq = 16 rad/s
-    alpha_delta_dot = 1 - exp(-2 * M_PI * 10.0); // 50 Hz cutoff frequency
+    alpha_delta_dot = 1 - exp(-2 * M_PI * 5.0); // 5 Hz cutoff frequency
     last_delta = 0.0;
     delta_dot_filtered = 0.0;
 
