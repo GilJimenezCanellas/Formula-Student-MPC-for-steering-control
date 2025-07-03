@@ -5,6 +5,7 @@
 #include <as_msgs/CarState.h>
 #include <as_msgs/ObjectiveArrayCurv.h>
 #include <as_msgs/CarVelocityArray.h>
+#include <as_msgs/Float32Stamped.h>
 #include <std_msgs/Float64.h>
 #include <std_msgs/Float64MultiArray.h>
 #include <std_msgs/Int32.h>
@@ -95,7 +96,7 @@ class MPC {
         // Steering dynamics parameters
         double damp_, omega_, alpha_delta_dot, delta_dot_filtered, last_delta;
 
-        // Variable stiffness
+        // Tire stiffness parameters
         double Bf, Br, Cf, Cr, Df, Dr;
 
         // Weights

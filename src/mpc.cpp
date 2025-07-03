@@ -96,16 +96,16 @@ MPC::MPC(ros::NodeHandle* nh, Params* params) : nh_(nh), params_(params), rviz_(
 
     // Publishers
     pubSteering = nh_->advertise<as_msgs::CarCommands>(params->topics.out_steering, 1);
-    pubComputTime = nh_->advertise<std_msgs::Float64>(params->topics.out_duration, 1);
+    pubComputTime = nh_->advertise<as_msgs::Float32Stamped>(params->topics.out_duration, 1);
 
     // Debug
-    pubLateralError = nh_->advertise<std_msgs::Float64>(params->topics.debug.out_lateral_error, 1);
-    pubHeadingError = nh_->advertise<std_msgs::Float64>(params->topics.debug.out_heading_error, 1);
-    pubYawRateRef = nh_->advertise<std_msgs::Float64>(params->topics.debug.out_yaw_rate_ref, 1);
+    pubLateralError = nh_->advertise<as_msgs::Float32Stamped>(params->topics.debug.out_lateral_error, 1);
+    pubHeadingError = nh_->advertise<as_msgs::Float32Stamped>(params->topics.debug.out_heading_error, 1);
+    pubYawRateRef = nh_->advertise<as_msgs::Float32Stamped>(params->topics.debug.out_yaw_rate_ref, 1);
 
     firstIteration = true;
 
-    double max_steering = 25.0 * M_PI / 180.0; // rad
+    double max_steering = 30.0 * M_PI / 180.0; // rad
     double max_steering_dot = 80.0 * M_PI / 180.0; // rad/s
 
     damp_ = 0.5;
@@ -194,7 +194,7 @@ void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg)
     // state = [ x, y, theta, vx, vy, w, delta ]
     car_state << msg->odom.position.x, msg->odom.position.y, msg->odom.heading,
                  msg->odom.velocity.x, msg->odom.velocity.y, msg->odom.velocity.w, 
-                 msg->steering + 0.023;
+                 msg->steering;
    
     if (planner_recieved_ && dynamic_recieved_ && vels_flag_)
     {
@@ -229,11 +229,8 @@ void MPC::stateCallback(const as_msgs::CarState::ConstPtr& msg)
         comput_time = tic - tac;
         if (verbose_)
             ROS_WARN("Elapsed time to solve: %f ms", comput_time.count() * 1000.0);
-        comput_time_ = tic - total_tac;
 
-        std_msgs::Float64 comput_time_msg;
-        comput_time_msg.data = comput_time_.count() * 1000.0;
-        pubComputTime.publish(comput_time_msg);
+        comput_time_ = tic - total_tac;
 
         if (verbose_)
             ROS_WARN("TOTAAAAL ELAPSED TIME: %f ms", comput_time_.count() * 1000.0);
@@ -605,26 +602,28 @@ void MPC::solve()
 
 void MPC::publish()
 {
+    // Steering command
     as_msgs::CarCommands msg;
     prepareMsg(&msg);
     pubSteering.publish(msg);
 
-    std_msgs::Float64 time_msg;
-    time_msg.data = comput_time_.count() * 1000.0; // Convert to milliseconds
-    pubComputTime.publish(time_msg);
+    as_msgs::Float32Stamped float_msg;
+    float_msg.header.stamp = ros::Time::now();
+
+    // Torque Vectoring Yaw Rate Reference
+    float_msg.data = float(pred_states(3 + latency_ * n_states_));
+    pubYawRateRef.publish(float_msg);
+
+    // Computation time
+    float_msg.data = float(comput_time_.count() * 1000.0); // To milliseconds
+    pubComputTime.publish(float_msg);
 
     // Debug
-    std_msgs::Float64 lateral_dist_msg;
-    lateral_dist_msg.data = pred_states(0);
-    pubLateralError.publish(lateral_dist_msg);
+    float_msg.data = float(pred_states(0));
+    pubLateralError.publish(float_msg);
 
-    std_msgs::Float64 heading_error_msg;
-    heading_error_msg.data = pred_states(2);
-    pubHeadingError.publish(heading_error_msg);
-
-    std_msgs::Float64 yaw_rate_ref_msg;
-    yaw_rate_ref_msg.data = pred_states(3);
-    pubYawRateRef.publish(yaw_rate_ref_msg);
+    float_msg.data = float(pred_states(2));
+    pubHeadingError.publish(float_msg);
 }
 
 // Create the variables to visualize the solution
