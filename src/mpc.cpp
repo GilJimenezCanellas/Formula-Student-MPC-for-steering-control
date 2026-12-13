@@ -780,7 +780,7 @@ double MPC::steeringSafety(const double& steering)
 
 void MPC::appendSingleRowToCSV(const std::vector<double>& vector, std::string vectorname)
 {
-    std::string filename = "/home/gil/bcnemotorsport/src/ltv_mpc/test/data/" + vectorname + ".csv";
+    std::string filename = ros::package::getPath("ltv_mpc") + "/test/data/" + vectorname + ".csv";
 
     // Open the CSV file in append mode
     std::ofstream file(filename, std::ios::app);
@@ -801,7 +801,7 @@ void MPC::appendSingleRowToCSV(const std::vector<double>& vector, std::string ve
 
 void MPC::appendSingleRowToCSV(const VectorXd& vector, std::string vectorname)
 {
-    std::string filename = "/home/gil/bcnemotorsport/src/ltv_mpc/test/data/" + vectorname + ".csv";
+    std::string filename = ros::package::getPath("ltv_mpc") + "/test/data/" + vectorname + ".csv";
 
     // Open the CSV file in append mode
     std::ofstream file(filename, std::ios::app);

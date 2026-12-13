@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ros/ros.h>
+#include <ros/package.h>
 #include <as_msgs/CarCommands.h>
 #include <as_msgs/CarState.h>
 #include <as_msgs/ObjectiveArrayCurv.h>
