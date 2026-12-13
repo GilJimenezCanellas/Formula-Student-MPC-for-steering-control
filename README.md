@@ -4,6 +4,12 @@ High-level autonomous controller developed for the BCN eMotorsport Formula Stude
 
 The controller sits above the vehicle dynamics control layer. It receives the planned path and estimated vehicle state, predicts the car's motion over a finite horizon, solves a constrained optimization problem, and sends commands to the shared lower control layer that ultimately drives the four motors and steering system.
 
+## Technical report
+
+The report [*LTV-MPC for Steering Control in Autonomous Racing*](doc/LTV_MPC.pdf) is a central part of this project. It documents the motivation, mathematical formulation, implementation, and validation of the controller, including the linear time-varying dynamic bicycle model, trajectory-reference generation, prediction model, quadratic optimization problem, steering dynamics, and tuning process.
+
+The report provides the theoretical and engineering context behind the implementation in this repository and explains why an LTV-MPC architecture was selected for high-frequency steering control in autonomous Formula Student racing.
+
 ## System overview
 
 ```text
